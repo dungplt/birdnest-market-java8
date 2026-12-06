@@ -1,0 +1,12 @@
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/birdnest}
+    username: ${DB_USERNAME:birdnest}
+    password: ${DB_PASSWORD:birdnest}
+management:
+  endpoint:
+    health:
+      show-details: always
+logging:
+  level:
+    com.birdnest.market: DEBUG

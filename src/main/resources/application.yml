@@ -1,0 +1,8 @@
+spring:
+  application:
+    name: birdnest-market
+  profiles:
+    default: dev
+  datasource:
+    hikari:
+      connection-init-sql: SET TIME ZONE 'UTC'

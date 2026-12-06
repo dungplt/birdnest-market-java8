@@ -1,0 +1,9 @@
+# JVM options for the dev profile. Budget: 8 GB machine, see SDS CR-1 Decision 15.
+-Xms256m
+-Xmx1g
+-XX:MaxMetaspaceSize=256m
+-XX:+UseG1GC
+-XX:TieredStopAtLevel=1
+-XX:+HeapDumpOnOutOfMemoryError
+-XX:HeapDumpPath=logs
+-Dfile.encoding=UTF-8

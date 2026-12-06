@@ -1,0 +1,1 @@
+-- CR-1: baseline. Proves that Flyway runs. Business tables start in CR-2.
