@@ -1,0 +1,106 @@
+package com.birdnest.market.common;
+
+import org.springframework.http.HttpStatus;
+
+/**
+ * Every error code of the API. The code, status, and message are part of the API contract.
+ */
+public enum ErrorCode {
+
+  /** Request data is not valid. */
+  VALIDATION_FAILED("COM-001", HttpStatus.BAD_REQUEST, "Request data is not valid."),
+
+  /** Request body or parameter cannot be read. */
+  MALFORMED_REQUEST("COM-002", HttpStatus.BAD_REQUEST,
+      "Request body or parameter cannot be read."),
+
+  /** Unexpected server error. */
+  INTERNAL_ERROR("COM-003", HttpStatus.INTERNAL_SERVER_ERROR, "Unexpected server error."),
+
+  /** Login is required or the token is not valid. */
+  UNAUTHENTICATED("AUTH-001", HttpStatus.UNAUTHORIZED,
+      "Login is required or the token is not valid."),
+
+  /** The role of this user cannot do this action. */
+  FORBIDDEN("AUTH-002", HttpStatus.FORBIDDEN, "The role of this user cannot do this action."),
+
+  /** Phone or password is wrong. */
+  INVALID_CREDENTIALS("AUTH-003", HttpStatus.UNAUTHORIZED, "Phone or password is wrong."),
+
+  /** This account is locked. */
+  ACCOUNT_LOCKED("AUTH-004", HttpStatus.FORBIDDEN, "This account is locked."),
+
+  /** Refresh token is not valid, expired, or revoked. */
+  INVALID_REFRESH_TOKEN("AUTH-005", HttpStatus.UNAUTHORIZED,
+      "Refresh token is not valid, expired, or revoked."),
+
+  /** Reset code is wrong, expired, or used. */
+  INVALID_RESET_CODE("AUTH-006", HttpStatus.BAD_REQUEST,
+      "Reset code is wrong, expired, or used."),
+
+  /** This phone is already registered. */
+  PHONE_TAKEN("ACC-001", HttpStatus.CONFLICT, "This phone is already registered."),
+
+  /** Old password is wrong. */
+  OLD_PASSWORD_WRONG("ACC-002", HttpStatus.BAD_REQUEST, "Old password is wrong."),
+
+  /** User not found. */
+  USER_NOT_FOUND("ACC-003", HttpStatus.NOT_FOUND, "User not found."),
+
+  /** An admin cannot lock or change the role of the own account. */
+  SELF_CHANGE_NOT_ALLOWED("ACC-004", HttpStatus.CONFLICT,
+      "An admin cannot lock or change the role of the own account."),
+
+  /** A seller request is already pending. */
+  SELLER_REQUEST_PENDING("SEL-001", HttpStatus.CONFLICT, "A seller request is already pending."),
+
+  /** This user is already a seller. */
+  ALREADY_SELLER("SEL-002", HttpStatus.CONFLICT, "This user is already a seller."),
+
+  /** Seller request not found. */
+  SELLER_REQUEST_NOT_FOUND("SEL-003", HttpStatus.NOT_FOUND, "Seller request not found."),
+
+  /** This seller request is already reviewed. */
+  SELLER_REQUEST_NOT_PENDING("SEL-004", HttpStatus.CONFLICT,
+      "This seller request is already reviewed."),
+
+  /** This user is not a seller. */
+  NOT_A_SELLER("SEL-005", HttpStatus.CONFLICT, "This user is not a seller.");
+
+  private final String code;
+  private final HttpStatus status;
+  private final String message;
+
+  ErrorCode(String code, HttpStatus status, String message) {
+    this.code = code;
+    this.status = status;
+    this.message = message;
+  }
+
+  /**
+   * Returns the code text, for example COM-001.
+   *
+   * @return the code text
+   */
+  public String getCode() {
+    return code;
+  }
+
+  /**
+   * Returns the HTTP status of this error.
+   *
+   * @return the HTTP status
+   */
+  public HttpStatus getStatus() {
+    return status;
+  }
+
+  /**
+   * Returns the fixed English message.
+   *
+   * @return the message
+   */
+  public String getMessage() {
+    return message;
+  }
+}
