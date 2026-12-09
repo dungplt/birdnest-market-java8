@@ -27,8 +27,8 @@ class HealthEndpointTest extends PostgresTestBase {
   }
 
   @Test
-  void envEndpointIsNotExposed() throws Exception {
+  void envEndpointNeedsLogin() throws Exception {
     mockMvc.perform(get("/actuator/env"))
-        .andExpect(status().isNotFound());
+        .andExpect(status().isUnauthorized());
   }
 }

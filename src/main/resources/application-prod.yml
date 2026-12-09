@@ -3,6 +3,12 @@ spring:
     url: ${DB_URL}
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
+app:
+  jwt:
+    secret: ${JWT_SECRET}
+  admin:
+    seed-phone: ${ADMIN_SEED_PHONE:}
+    seed-password: ${ADMIN_SEED_PASSWORD:}
 management:
   endpoint:
     health:

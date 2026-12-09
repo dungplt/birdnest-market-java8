@@ -3,6 +3,12 @@ spring:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/birdnest}
     username: ${DB_USERNAME:birdnest}
     password: ${DB_PASSWORD:birdnest}
+app:
+  jwt:
+    secret: ${JWT_SECRET:dev-only-secret-change-me-0123456789abcdef}
+  admin:
+    seed-phone: ${ADMIN_SEED_PHONE:+84900000001}
+    seed-password: ${ADMIN_SEED_PASSWORD:Admin#12345}
 management:
   endpoint:
     health:

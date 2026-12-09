@@ -1,0 +1,352 @@
+package com.birdnest.market.auth.controller;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.birdnest.market.common.ApiTestSupport;
+import com.birdnest.market.common.PostgresTestBase;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.ResultActions;
+
+/**
+ * API tests that send SQL injection text to each text input of the auth and account endpoints.
+ * Every injected text must be rejected, or stored as plain data, and the tables must stay intact.
+ */
+class SqlInjectionApiTest extends PostgresTestBase {
+
+  private static final String LOGIN_PATH = "/api/auth/login";
+  private static final String FORGOT_PATH = "/api/auth/forgot-password";
+  private static final String RESET_PATH = "/api/auth/reset-password";
+  private static final String REGISTER_PATH = "/api/accounts/register";
+  private static final String SEED_PHONE = "+84900000001";
+  private static final String SEED_PASSWORD = "Admin#12345";
+  private static final String TEST_PASSWORD = "Password#123";
+  private static final String NEW_PASSWORD = "NewPassword#456";
+  private static final String INJECTED_TEXT = "Robert'); DROP TABLE app_user; --";
+  private static final String PHONE_INJECTION_AFTER_SEED = "+84900000001' OR '1'='1";
+  private static final String PAYLOAD_OR_QUOTED = "' OR '1'='1";
+  private static final String PAYLOAD_OR_COMMENT = "x' OR 1=1 --";
+  private static final String PAYLOAD_DROP_TABLE = "'; DROP TABLE app_user; --";
+  private static final String PAYLOAD_DOUBLE_QUOTE = "\" OR \"\"=\"";
+  private static final String PAYLOAD_ADMIN_COMMENT = "admin'--";
+  private static final String[] PAYLOADS = {
+    PAYLOAD_OR_QUOTED,
+    PAYLOAD_OR_COMMENT,
+    PAYLOAD_DROP_TABLE,
+    PAYLOAD_DOUBLE_QUOTE,
+    PAYLOAD_ADMIN_COMMENT,
+  };
+  private static final String JSON_CODE = "$.code";
+  private static final String JSON_ACCESS_TOKEN = "$.accessToken";
+  private static final String JSON_REFRESH_TOKEN = "$.refreshToken";
+  private static final String JSON_FULL_NAME = "$.fullName";
+  private static final String JSON_DEFAULT_ADDRESS = "$.defaultAddress";
+  private static final String CODE_AUTH_003 = "AUTH-003";
+  private static final String CODE_COM_001 = "COM-001";
+  private static final String COLUMN_FULL_NAME = "full_name";
+  private static final String COLUMN_DEFAULT_ADDRESS = "default_address";
+  private static final String COUNT_USERS_SQL = "SELECT count(*) FROM app_user";
+  private static final String ROW_SQL =
+      "SELECT full_name, default_address FROM app_user WHERE phone = ?";
+  private static final long MIN_USER_COUNT = 1L;
+  private static final String RESET_CODE = "123456";
+  private static final String TEST_FULL_NAME = "Test User";
+  private static final String TEST_ADDRESS = "1 Test Street";
+  private static final String PHONE_QUOTE_PATTERN = "%'%";
+  private static final String COUNT_QUOTED_PHONES_SQL =
+      "SELECT count(*) FROM app_user WHERE phone LIKE ?";
+  private static final String ME_PATH = "/api/accounts/me";
+  private static final String ME_PASSWORD_PATH = "/api/accounts/me/password";
+  private static final String SELLER_REQUEST_PATH = "/api/seller-requests";
+  private static final String ADMIN_SELLER_REQUEST_PATH = "/api/admin/seller-requests/";
+  private static final String REJECT_SUFFIX = "/reject";
+  private static final String FIELD_ID = "id";
+  private static final String FIELD_ACCESS_TOKEN = "accessToken";
+  private static final String JSON_BUSINESS_NAME = "$.businessName";
+  private static final String JSON_NOTE = "$.note";
+  private static final String JSON_REJECT_REASON = "$.rejectReason";
+
+  private final MockMvc mockMvc;
+  private final ApiTestSupport support;
+  private final ObjectMapper objectMapper;
+  private final JdbcTemplate jdbcTemplate;
+
+  @Autowired
+  SqlInjectionApiTest(MockMvc mockMvc, ApiTestSupport support, ObjectMapper objectMapper,
+      JdbcTemplate jdbcTemplate) {
+    this.mockMvc = mockMvc;
+    this.support = support;
+    this.objectMapper = objectMapper;
+    this.jdbcTemplate = jdbcTemplate;
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+    PAYLOAD_OR_QUOTED,
+    PAYLOAD_OR_COMMENT,
+    PAYLOAD_DROP_TABLE,
+    PAYLOAD_DOUBLE_QUOTE,
+    PAYLOAD_ADMIN_COMMENT,
+  })
+  void loginRejectsSqlInjectionInPassword(String payload) throws Exception {
+    postJson(LOGIN_PATH, loginBody(SEED_PHONE, payload))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath(JSON_CODE).value(CODE_AUTH_003))
+        .andExpect(jsonPath(JSON_ACCESS_TOKEN).doesNotExist())
+        .andExpect(jsonPath(JSON_REFRESH_TOKEN).doesNotExist());
+
+    String phone = support.nextPhone();
+    support.register(phone, TEST_PASSWORD);
+    postJson(LOGIN_PATH, loginBody(phone, payload))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath(JSON_CODE).value(CODE_AUTH_003))
+        .andExpect(jsonPath(JSON_ACCESS_TOKEN).doesNotExist())
+        .andExpect(jsonPath(JSON_REFRESH_TOKEN).doesNotExist());
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+    PAYLOAD_OR_QUOTED,
+    PAYLOAD_OR_COMMENT,
+    PAYLOAD_DROP_TABLE,
+    PAYLOAD_DOUBLE_QUOTE,
+    PAYLOAD_ADMIN_COMMENT,
+    PHONE_INJECTION_AFTER_SEED,
+  })
+  void loginRejectsSqlInjectionInPhone(String phone) throws Exception {
+    postJson(LOGIN_PATH, loginBody(phone, TEST_PASSWORD))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath(JSON_CODE).value(CODE_COM_001));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+    PAYLOAD_OR_QUOTED,
+    PAYLOAD_OR_COMMENT,
+    PAYLOAD_DROP_TABLE,
+    PAYLOAD_DOUBLE_QUOTE,
+    PAYLOAD_ADMIN_COMMENT,
+    PHONE_INJECTION_AFTER_SEED,
+  })
+  void forgotPasswordRejectsSqlInjectionInPhone(String phone) throws Exception {
+    postJson(FORGOT_PATH, phoneBody(phone))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath(JSON_CODE).value(CODE_COM_001));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+    PAYLOAD_OR_QUOTED,
+    PAYLOAD_OR_COMMENT,
+    PAYLOAD_DROP_TABLE,
+    PAYLOAD_DOUBLE_QUOTE,
+    PAYLOAD_ADMIN_COMMENT,
+  })
+  void resetPasswordRejectsSqlInjectionInCode(String payload) throws Exception {
+    postJson(RESET_PATH, resetBody(support.nextPhone(), payload, NEW_PASSWORD))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath(JSON_CODE).value(CODE_COM_001));
+  }
+
+  @Test
+  void registerStoresSqlInjectionTextAsPlainData() throws Exception {
+    String phone = support.nextPhone();
+    ObjectNode body = objectMapper.createObjectNode()
+        .put("phone", phone)
+        .put("password", TEST_PASSWORD)
+        .put("fullName", INJECTED_TEXT)
+        .put("defaultAddress", INJECTED_TEXT);
+    postJson(REGISTER_PATH, body)
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath(JSON_FULL_NAME).value(INJECTED_TEXT))
+        .andExpect(jsonPath(JSON_DEFAULT_ADDRESS).value(INJECTED_TEXT));
+
+    Map<String, Object> row = jdbcTemplate.queryForMap(ROW_SQL, support.plus84(phone));
+    assertEquals(INJECTED_TEXT, row.get(COLUMN_FULL_NAME));
+    assertEquals(INJECTED_TEXT, row.get(COLUMN_DEFAULT_ADDRESS));
+  }
+
+  @Test
+  void tablesAndSeedAdminSurviveInjectionAttempts() throws Exception {
+    for (String payload : PAYLOADS) {
+      postJson(LOGIN_PATH, loginBody(SEED_PHONE, payload))
+          .andExpect(status().isUnauthorized());
+    }
+
+    Long count = jdbcTemplate.queryForObject(COUNT_USERS_SQL, Long.class);
+    assertTrue(count >= MIN_USER_COUNT);
+
+    mockMvc.perform(post(LOGIN_PATH)
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(loginBody(SEED_PHONE, SEED_PASSWORD).toString()))
+        .andExpect(status().isOk());
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+    PAYLOAD_OR_QUOTED,
+    PAYLOAD_OR_COMMENT,
+    PAYLOAD_DROP_TABLE,
+    PAYLOAD_DOUBLE_QUOTE,
+    PAYLOAD_ADMIN_COMMENT,
+    PHONE_INJECTION_AFTER_SEED,
+  })
+  void registerRejectsSqlInjectionInPhone(String phone) throws Exception {
+    postJson(REGISTER_PATH, registerBody(phone, TEST_PASSWORD))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath(JSON_CODE).value(CODE_COM_001));
+
+    Long count = jdbcTemplate.queryForObject(
+        COUNT_QUOTED_PHONES_SQL, Long.class, PHONE_QUOTE_PATTERN);
+    assertEquals(0L, count.longValue());
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+    PAYLOAD_OR_QUOTED,
+    PAYLOAD_OR_COMMENT,
+    PAYLOAD_DROP_TABLE,
+    PAYLOAD_DOUBLE_QUOTE,
+    PAYLOAD_ADMIN_COMMENT,
+  })
+  void registerAcceptsSqlInjectionTextInPasswordAsData(String payload) throws Exception {
+    String phone = support.nextPhone();
+    postJson(REGISTER_PATH, registerBody(phone, payload))
+        .andExpect(status().isCreated());
+    postJson(LOGIN_PATH, loginBody(phone, payload))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath(JSON_ACCESS_TOKEN).exists());
+
+    String otherPhone = support.nextPhone();
+    support.register(otherPhone, TEST_PASSWORD);
+    postJson(LOGIN_PATH, loginBody(otherPhone, payload))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath(JSON_CODE).value(CODE_AUTH_003));
+    postJson(LOGIN_PATH, loginBody(otherPhone, TEST_PASSWORD))
+        .andExpect(status().isOk());
+
+    Long count = jdbcTemplate.queryForObject(COUNT_USERS_SQL, Long.class);
+    assertTrue(count >= MIN_USER_COUNT);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+    PAYLOAD_OR_QUOTED,
+    PAYLOAD_OR_COMMENT,
+    PAYLOAD_DROP_TABLE,
+    PAYLOAD_DOUBLE_QUOTE,
+    PAYLOAD_ADMIN_COMMENT,
+    PHONE_INJECTION_AFTER_SEED,
+  })
+  void resetPasswordRejectsSqlInjectionInPhone(String phone) throws Exception {
+    postJson(RESET_PATH, resetBody(phone, RESET_CODE, NEW_PASSWORD))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath(JSON_CODE).value(CODE_COM_001));
+  }
+
+  @Test
+  void authenticatedTextFieldsStoreSqlInjectionAsPlainData() throws Exception {
+    String phone = support.nextPhone();
+    support.register(phone, TEST_PASSWORD);
+    String accessToken = support.login(phone, TEST_PASSWORD).get(FIELD_ACCESS_TOKEN).asText();
+
+    ObjectNode profile = objectMapper.createObjectNode()
+        .put("fullName", INJECTED_TEXT)
+        .put("defaultAddress", INJECTED_TEXT);
+    putJsonAs(ME_PATH, accessToken, profile)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath(JSON_FULL_NAME).value(INJECTED_TEXT))
+        .andExpect(jsonPath(JSON_DEFAULT_ADDRESS).value(INJECTED_TEXT));
+    Map<String, Object> row = jdbcTemplate.queryForMap(ROW_SQL, support.plus84(phone));
+    assertEquals(INJECTED_TEXT, row.get(COLUMN_FULL_NAME));
+    assertEquals(INJECTED_TEXT, row.get(COLUMN_DEFAULT_ADDRESS));
+
+    ObjectNode seller = objectMapper.createObjectNode()
+        .put("businessName", INJECTED_TEXT)
+        .put("note", INJECTED_TEXT);
+    MvcResult sellerResult = postJsonAs(SELLER_REQUEST_PATH, accessToken, seller)
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath(JSON_BUSINESS_NAME).value(INJECTED_TEXT))
+        .andExpect(jsonPath(JSON_NOTE).value(INJECTED_TEXT))
+        .andReturn();
+    long requestId = support.readJson(sellerResult).get(FIELD_ID).asLong();
+
+    ObjectNode passwordChange = objectMapper.createObjectNode()
+        .put("oldPassword", TEST_PASSWORD)
+        .put("newPassword", INJECTED_TEXT);
+    putJsonAs(ME_PASSWORD_PATH, accessToken, passwordChange)
+        .andExpect(status().isNoContent());
+    support.login(phone, INJECTED_TEXT);
+
+    String adminToken = support.loginAsSeedAdmin().get(FIELD_ACCESS_TOKEN).asText();
+    ObjectNode reject = objectMapper.createObjectNode().put("reason", INJECTED_TEXT);
+    postJsonAs(ADMIN_SELLER_REQUEST_PATH + requestId + REJECT_SUFFIX, adminToken, reject)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath(JSON_REJECT_REASON).value(INJECTED_TEXT));
+
+    Long count = jdbcTemplate.queryForObject(COUNT_USERS_SQL, Long.class);
+    assertTrue(count >= MIN_USER_COUNT);
+  }
+
+  private ResultActions postJson(String path, ObjectNode body) throws Exception {
+    return mockMvc.perform(post(path)
+        .contentType(MediaType.APPLICATION_JSON)
+        .content(body.toString()));
+  }
+
+  private ObjectNode loginBody(String phone, String password) {
+    return objectMapper.createObjectNode()
+        .put("phone", phone)
+        .put("password", password);
+  }
+
+  private ObjectNode phoneBody(String phone) {
+    return objectMapper.createObjectNode().put("phone", phone);
+  }
+
+  private ObjectNode resetBody(String phone, String code, String newPassword) {
+    return objectMapper.createObjectNode()
+        .put("phone", phone)
+        .put("code", code)
+        .put("newPassword", newPassword);
+  }
+
+  private ObjectNode registerBody(String phone, String password) {
+    return objectMapper.createObjectNode()
+        .put("phone", phone)
+        .put("password", password)
+        .put("fullName", TEST_FULL_NAME)
+        .put("defaultAddress", TEST_ADDRESS);
+  }
+
+  private ResultActions postJsonAs(String path, String accessToken, ObjectNode body)
+      throws Exception {
+    return mockMvc.perform(post(path)
+        .header(HttpHeaders.AUTHORIZATION, support.bearer(accessToken))
+        .contentType(MediaType.APPLICATION_JSON)
+        .content(body.toString()));
+  }
+
+  private ResultActions putJsonAs(String path, String accessToken, ObjectNode body)
+      throws Exception {
+    return mockMvc.perform(put(path)
+        .header(HttpHeaders.AUTHORIZATION, support.bearer(accessToken))
+        .contentType(MediaType.APPLICATION_JSON)
+        .content(body.toString()));
+  }
+}
