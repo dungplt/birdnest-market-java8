@@ -24,6 +24,9 @@ public final class ValidationLimits {
   /** Maximum length of a rejection reason. */
   public static final int REASON_MAX = 500;
 
+  /** Maximum length of a product code or a setting key. */
+  public static final int KEY_MAX = 50;
+
   /** Exact length of a reset code. */
   public static final int CODE_LENGTH = 6;
 
@@ -35,6 +38,24 @@ public final class ValidationLimits {
 
   /** Maximum page size. */
   public static final int PAGE_SIZE_MAX = 100;
+
+  /** Maximum stock of a seller, in grams (1,000 kg). */
+  public static final long STOCK_GRAMS_MAX = 1_000_000L;
+
+  /** Step of a quantity, in grams. */
+  public static final long STOCK_STEP_GRAMS = 50L;
+
+  /** Maximum price per 100 g, in whole VND. */
+  public static final long PRICE_PER_100G_MAX = 100_000_000L;
+
+  /** Maximum value of a day setting. */
+  public static final int SETTING_DAYS_MAX = 365;
+
+  /** Maximum integer digits of an amount in a quantity request. */
+  public static final int AMOUNT_INTEGER_DIGITS_MAX = 7;
+
+  /** Maximum fraction digits of an amount in a quantity request. */
+  public static final int AMOUNT_FRACTION_DIGITS_MAX = 3;
 
   private ValidationLimits() {}
 }
