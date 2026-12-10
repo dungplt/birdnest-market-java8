@@ -5,3 +5,6 @@ logs/
 .vscode/
 .docs/
 .zed/
+
+# Local helper scripts for this machine
+/run.sh

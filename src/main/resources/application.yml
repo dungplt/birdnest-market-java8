@@ -6,3 +6,20 @@ spring:
   datasource:
     hikari:
       connection-init-sql: SET TIME ZONE 'UTC'
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+app:
+  jwt:
+    access-ttl: PT1H
+    refresh-ttl: P7D
+  reset-code:
+    ttl: PT10M
+    max-attempts: 5
+  security:
+    bcrypt-strength: 10
