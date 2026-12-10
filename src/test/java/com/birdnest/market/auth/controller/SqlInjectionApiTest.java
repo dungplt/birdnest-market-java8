@@ -1,6 +1,7 @@
 package com.birdnest.market.auth.controller;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -9,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.birdnest.market.common.ApiTestSupport;
 import com.birdnest.market.common.PostgresTestBase;
+import com.birdnest.market.product.ProductTestSupport;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.util.Map;
@@ -19,6 +21,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.web.firewall.RequestRejectedException;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
@@ -80,19 +83,33 @@ class SqlInjectionApiTest extends PostgresTestBase {
   private static final String JSON_BUSINESS_NAME = "$.businessName";
   private static final String JSON_NOTE = "$.note";
   private static final String JSON_REJECT_REASON = "$.rejectReason";
+  private static final String STOCK_PATH = "/api/seller/stock/{productCode}";
+  private static final String PRICE_PATH = "/api/seller/prices/{productCode}";
+  private static final String SETTINGS_PATH = "/api/admin/settings";
+  private static final String RAW_NEST = "RAW_NEST";
+  private static final String CODE_PRD_001 = "PRD-001";
+  private static final String CODE_COM_002 = "COM-002";
+  private static final String CODE_SET_001 = "SET-001";
+  private static final String PRODUCT_COUNT_SQL = "SELECT count(*) FROM product";
+  private static final String SETTING_COUNT_SQL = "SELECT count(*) FROM platform_setting";
+  private static final long PRODUCT_SEED_MIN = 2L;
+  private static final long SETTING_SEED_COUNT = 6L;
+  private static final long MINIMUM_PRICE = 1800000L;
 
   private final MockMvc mockMvc;
   private final ApiTestSupport support;
   private final ObjectMapper objectMapper;
   private final JdbcTemplate jdbcTemplate;
+  private final ProductTestSupport products;
 
   @Autowired
   SqlInjectionApiTest(MockMvc mockMvc, ApiTestSupport support, ObjectMapper objectMapper,
-      JdbcTemplate jdbcTemplate) {
+      JdbcTemplate jdbcTemplate, ProductTestSupport products) {
     this.mockMvc = mockMvc;
     this.support = support;
     this.objectMapper = objectMapper;
     this.jdbcTemplate = jdbcTemplate;
+    this.products = products;
   }
 
   @ParameterizedTest
@@ -301,6 +318,106 @@ class SqlInjectionApiTest extends PostgresTestBase {
 
     Long count = jdbcTemplate.queryForObject(COUNT_USERS_SQL, Long.class);
     assertTrue(count >= MIN_USER_COUNT);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+    PAYLOAD_OR_QUOTED,
+    PAYLOAD_OR_COMMENT,
+    PAYLOAD_DOUBLE_QUOTE,
+    PAYLOAD_ADMIN_COMMENT,
+  })
+  void stockProductCodeWithSqlInjectionIsUnknownProduct(String payload) throws Exception {
+    String token = products.newSellerToken();
+    ObjectNode body = objectMapper.createObjectNode().put("amount", 1).put("unit", "KG");
+    putPathAs(STOCK_PATH, payload, token, body)
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath(JSON_CODE).value(CODE_PRD_001));
+    assertTablesIntact();
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+    PAYLOAD_OR_QUOTED,
+    PAYLOAD_OR_COMMENT,
+    PAYLOAD_DOUBLE_QUOTE,
+    PAYLOAD_ADMIN_COMMENT,
+  })
+  void priceProductCodeWithSqlInjectionIsUnknownProduct(String payload) throws Exception {
+    String token = products.newSellerToken();
+    ObjectNode body = objectMapper.createObjectNode().put("pricePer100g", MINIMUM_PRICE);
+    putPathAs(PRICE_PATH, payload, token, body)
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath(JSON_CODE).value(CODE_PRD_001));
+    assertTablesIntact();
+  }
+
+  @Test
+  void productCodeWithSemicolonIsRejectedByFirewall() throws Exception {
+    String token = products.newSellerToken();
+    ObjectNode stock = objectMapper.createObjectNode().put("amount", 1).put("unit", "KG");
+    ObjectNode price = objectMapper.createObjectNode().put("pricePer100g", MINIMUM_PRICE);
+    assertThrows(RequestRejectedException.class,
+        () -> putPathAs(STOCK_PATH, PAYLOAD_DROP_TABLE, token, stock));
+    assertThrows(RequestRejectedException.class,
+        () -> putPathAs(PRICE_PATH, PAYLOAD_DROP_TABLE, token, price));
+    assertTablesIntact();
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+    PAYLOAD_OR_QUOTED,
+    PAYLOAD_OR_COMMENT,
+    PAYLOAD_DROP_TABLE,
+    PAYLOAD_DOUBLE_QUOTE,
+    PAYLOAD_ADMIN_COMMENT,
+  })
+  void stockUnitWithSqlInjectionIsUnknownUnit(String payload) throws Exception {
+    String token = products.newSellerToken();
+    ObjectNode body = objectMapper.createObjectNode().put("amount", 1).put("unit", payload);
+    putPathAs(STOCK_PATH, RAW_NEST, token, body)
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath(JSON_CODE).value(CODE_COM_002));
+    assertTablesIntact();
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+    PAYLOAD_OR_QUOTED,
+    PAYLOAD_OR_COMMENT,
+    PAYLOAD_DROP_TABLE,
+    PAYLOAD_DOUBLE_QUOTE,
+    PAYLOAD_ADMIN_COMMENT,
+  })
+  void settingKeyWithSqlInjectionIsUnknownKey(String payload) throws Exception {
+    String token = products.adminToken();
+    ObjectNode item = objectMapper.createObjectNode().put("key", payload).put("value", 1);
+    ObjectNode body = objectMapper.createObjectNode();
+    body.putArray("items").add(item);
+    mockMvc.perform(put(SETTINGS_PATH)
+            .header(HttpHeaders.AUTHORIZATION, support.bearer(token))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(body.toString()))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath(JSON_CODE).value(CODE_SET_001));
+    assertTablesIntact();
+  }
+
+  private void assertTablesIntact() {
+    Long productCount = jdbcTemplate.queryForObject(PRODUCT_COUNT_SQL, Long.class);
+    Long settingCount = jdbcTemplate.queryForObject(SETTING_COUNT_SQL, Long.class);
+    Long userCount = jdbcTemplate.queryForObject(COUNT_USERS_SQL, Long.class);
+    assertTrue(productCount.longValue() >= PRODUCT_SEED_MIN);
+    assertEquals(SETTING_SEED_COUNT, settingCount.longValue());
+    assertTrue(userCount.longValue() >= MIN_USER_COUNT);
+  }
+
+  private ResultActions putPathAs(String template, String pathValue, String accessToken,
+      ObjectNode body) throws Exception {
+    return mockMvc.perform(put(template, pathValue)
+        .header(HttpHeaders.AUTHORIZATION, support.bearer(accessToken))
+        .contentType(MediaType.APPLICATION_JSON)
+        .content(body.toString()));
   }
 
   private ResultActions postJson(String path, ObjectNode body) throws Exception {

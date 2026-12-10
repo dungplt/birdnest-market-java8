@@ -65,7 +65,27 @@ public enum ErrorCode {
       "This seller request is already reviewed."),
 
   /** This user is not a seller. */
-  NOT_A_SELLER("SEL-005", HttpStatus.CONFLICT, "This user is not a seller.");
+  NOT_A_SELLER("SEL-005", HttpStatus.CONFLICT, "This user is not a seller."),
+
+  /** Product not found. */
+  PRODUCT_NOT_FOUND("PRD-001", HttpStatus.NOT_FOUND, "Product not found."),
+
+  /** Price is below the minimum price of the product. */
+  PRICE_BELOW_MINIMUM("PRD-002", HttpStatus.BAD_REQUEST,
+      "Price is below the minimum price of the product."),
+
+  /** Quantity is not valid. */
+  QUANTITY_INVALID("PRD-003", HttpStatus.BAD_REQUEST, "Quantity is not valid."),
+
+  /** Setting not found. */
+  SETTING_NOT_FOUND("SET-001", HttpStatus.NOT_FOUND, "Setting not found."),
+
+  /** Setting value is not valid. */
+  SETTING_VALUE_INVALID("SET-002", HttpStatus.BAD_REQUEST, "Setting value is not valid."),
+
+  /** Deposit percents must add up to 100. */
+  DEPOSIT_SUM_INVALID("SET-003", HttpStatus.BAD_REQUEST,
+      "Deposit percents must add up to 100.");
 
   private final String code;
   private final HttpStatus status;
