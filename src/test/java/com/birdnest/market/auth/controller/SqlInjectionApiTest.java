@@ -3,6 +3,7 @@ package com.birdnest.market.auth.controller;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -10,8 +11,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.birdnest.market.common.ApiTestSupport;
 import com.birdnest.market.common.PostgresTestBase;
+import com.birdnest.market.listing.ListingTestSupport;
 import com.birdnest.market.product.ProductTestSupport;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -95,21 +98,48 @@ class SqlInjectionApiTest extends PostgresTestBase {
   private static final long PRODUCT_SEED_MIN = 2L;
   private static final long SETTING_SEED_COUNT = 6L;
   private static final long MINIMUM_PRICE = 1800000L;
+  private static final String LOCATION_PATH = "/api/seller/location";
+  private static final String STORE_PATH = "/api/stores/{sellerId}";
+  private static final String LISTING_DETAIL_PATH = "/api/listings/{id}";
+  private static final String SELLER_LISTING_PATH = "/api/seller/listings/{id}";
+  private static final String SELLER_LISTING_ACTIVE_PATH = "/api/seller/listings/{id}/active";
+  private static final String COMMUNES_PATH = "/api/locations/provinces/{code}/communes";
+  private static final String PARAM_PRODUCT_CODE = "productCode";
+  private static final String PROVINCE_CODE = "01";
+  private static final String COMMUNE_CODE = "00004";
+  private static final String TEST_TITLE = "Fresh nest";
+  private static final String TEST_DESCRIPTION = "Fresh";
+  private static final String JSON_TITLE = "$.title";
+  private static final String JSON_DESCRIPTION = "$.description";
+  private static final String CODE_LOC_001 = "LOC-001";
+  private static final String COLUMN_TITLE = "title";
+  private static final String COLUMN_DESCRIPTION = "description";
+  private static final String LISTING_ROW_SQL =
+      "SELECT title, description FROM listing WHERE id = ?";
+  private static final String COUNT_LISTINGS_OF_SELLER_SQL =
+      "SELECT count(*) FROM listing WHERE seller_id = ?";
+  private static final String PROVINCE_COUNT_SQL = "SELECT count(*) FROM province";
+  private static final String COMMUNE_COUNT_SQL = "SELECT count(*) FROM commune";
+  private static final String LISTING_COUNT_SQL = "SELECT count(*) FROM listing";
+  private static final long PROVINCE_SEED_COUNT = 34L;
+  private static final long COMMUNE_SEED_COUNT = 3321L;
 
   private final MockMvc mockMvc;
   private final ApiTestSupport support;
   private final ObjectMapper objectMapper;
   private final JdbcTemplate jdbcTemplate;
   private final ProductTestSupport products;
+  private final ListingTestSupport listings;
 
   @Autowired
   SqlInjectionApiTest(MockMvc mockMvc, ApiTestSupport support, ObjectMapper objectMapper,
-      JdbcTemplate jdbcTemplate, ProductTestSupport products) {
+      JdbcTemplate jdbcTemplate, ProductTestSupport products, ListingTestSupport listings) {
     this.mockMvc = mockMvc;
     this.support = support;
     this.objectMapper = objectMapper;
     this.jdbcTemplate = jdbcTemplate;
     this.products = products;
+    this.listings = listings;
   }
 
   @ParameterizedTest
@@ -403,13 +433,206 @@ class SqlInjectionApiTest extends PostgresTestBase {
     assertTablesIntact();
   }
 
+  @ParameterizedTest
+  @ValueSource(strings = {
+    PAYLOAD_OR_QUOTED,
+    PAYLOAD_OR_COMMENT,
+    PAYLOAD_DROP_TABLE,
+  })
+  void listingTitleStoresSqlInjectionAsPlainData(String payload) throws Exception {
+    String token = listings.sellerWithLocation();
+    MvcResult created = listings.create(token, postBody(payload, TEST_DESCRIPTION, RAW_NEST)
+            .toString())
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath(JSON_TITLE).value(payload))
+        .andReturn();
+    long id = support.readJson(created).get(FIELD_ID).asLong();
+
+    Map<String, Object> row = jdbcTemplate.queryForMap(LISTING_ROW_SQL, id);
+    assertEquals(payload, row.get(COLUMN_TITLE));
+    assertTablesIntact();
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+    PAYLOAD_OR_QUOTED,
+    PAYLOAD_OR_COMMENT,
+    PAYLOAD_DROP_TABLE,
+  })
+  void listingDescriptionStoresSqlInjectionAsPlainData(String payload) throws Exception {
+    String token = listings.sellerWithLocation();
+    MvcResult created = listings.create(token, postBody(TEST_TITLE, payload, RAW_NEST)
+            .toString())
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath(JSON_DESCRIPTION).value(payload))
+        .andReturn();
+    long id = support.readJson(created).get(FIELD_ID).asLong();
+
+    Map<String, Object> row = jdbcTemplate.queryForMap(LISTING_ROW_SQL, id);
+    assertEquals(payload, row.get(COLUMN_DESCRIPTION));
+    assertTablesIntact();
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+    PAYLOAD_OR_QUOTED,
+    PAYLOAD_OR_COMMENT,
+    PAYLOAD_DROP_TABLE,
+  })
+  void listingLineProductCodeWithSqlInjectionIsUnknownProduct(String payload) throws Exception {
+    String token = listings.sellerWithLocation();
+    long sellerId = products.userId(token);
+    listings.create(token, postBody(TEST_TITLE, TEST_DESCRIPTION, payload).toString())
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath(JSON_CODE).value(CODE_PRD_001));
+
+    Long count = jdbcTemplate.queryForObject(
+        COUNT_LISTINGS_OF_SELLER_SQL, Long.class, sellerId);
+    assertEquals(0L, count.longValue());
+    assertTablesIntact();
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+    PAYLOAD_OR_QUOTED,
+    PAYLOAD_OR_COMMENT,
+    PAYLOAD_DROP_TABLE,
+  })
+  void storeProductCodeWithSqlInjectionIsUnknownProduct(String payload) throws Exception {
+    long sellerId = listings.directSeller();
+    mockMvc.perform(get(STORE_PATH, sellerId).param(PARAM_PRODUCT_CODE, payload))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath(JSON_CODE).value(CODE_PRD_001));
+    assertTablesIntact();
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+    PAYLOAD_OR_QUOTED,
+    PAYLOAD_OR_COMMENT,
+  })
+  void provinceCodePathWithSqlInjectionIsInvalidLocation(String payload) throws Exception {
+    mockMvc.perform(get(COMMUNES_PATH, payload))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath(JSON_CODE).value(CODE_LOC_001));
+    assertTablesIntact();
+  }
+
+  @Test
+  void provinceCodePathWithSemicolonIsRejectedByFirewall() throws Exception {
+    assertThrows(RequestRejectedException.class,
+        () -> mockMvc.perform(get(COMMUNES_PATH, PAYLOAD_DROP_TABLE)));
+    assertTablesIntact();
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+    PAYLOAD_OR_QUOTED,
+    PAYLOAD_OR_COMMENT,
+    PAYLOAD_DROP_TABLE,
+  })
+  void locationProvinceCodeWithSqlInjectionIsInvalidLocation(String payload) throws Exception {
+    String token = products.newSellerToken();
+    putLocation(token, payload, COMMUNE_CODE)
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath(JSON_CODE).value(CODE_LOC_001));
+    assertTablesIntact();
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+    PAYLOAD_OR_QUOTED,
+    PAYLOAD_OR_COMMENT,
+    PAYLOAD_DROP_TABLE,
+  })
+  void locationCommuneCodeWithSqlInjectionIsInvalidLocation(String payload) throws Exception {
+    String token = products.newSellerToken();
+    putLocation(token, PROVINCE_CODE, payload)
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath(JSON_CODE).value(CODE_LOC_001));
+    assertTablesIntact();
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+    PAYLOAD_OR_QUOTED,
+    PAYLOAD_OR_COMMENT,
+  })
+  void listingPathIdsWithSqlInjectionAreInvalid(String payload) throws Exception {
+    String token = products.newSellerToken();
+    mockMvc.perform(get(LISTING_DETAIL_PATH, payload))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath(JSON_CODE).value(CODE_COM_001));
+    mockMvc.perform(get(STORE_PATH, payload))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath(JSON_CODE).value(CODE_COM_001));
+    putPathAs(SELLER_LISTING_PATH, payload, token,
+            postBody(TEST_TITLE, TEST_DESCRIPTION, RAW_NEST))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath(JSON_CODE).value(CODE_COM_001));
+    ObjectNode active = objectMapper.createObjectNode().put("active", true);
+    putPathAs(SELLER_LISTING_ACTIVE_PATH, payload, token, active)
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath(JSON_CODE).value(CODE_COM_001));
+    assertTablesIntact();
+  }
+
+  @Test
+  void listingPathIdsWithSemicolonAreRejectedByFirewall() throws Exception {
+    String token = products.newSellerToken();
+    ObjectNode post = postBody(TEST_TITLE, TEST_DESCRIPTION, RAW_NEST);
+    assertThrows(RequestRejectedException.class,
+        () -> mockMvc.perform(get(LISTING_DETAIL_PATH, PAYLOAD_DROP_TABLE)));
+    assertThrows(RequestRejectedException.class,
+        () -> mockMvc.perform(get(STORE_PATH, PAYLOAD_DROP_TABLE)));
+    assertThrows(RequestRejectedException.class,
+        () -> putPathAs(SELLER_LISTING_PATH, PAYLOAD_DROP_TABLE, token, post));
+    ObjectNode active = objectMapper.createObjectNode().put("active", true);
+    assertThrows(RequestRejectedException.class,
+        () -> putPathAs(SELLER_LISTING_ACTIVE_PATH, PAYLOAD_DROP_TABLE, token, active));
+    assertTablesIntact();
+  }
+
   private void assertTablesIntact() {
-    Long productCount = jdbcTemplate.queryForObject(PRODUCT_COUNT_SQL, Long.class);
-    Long settingCount = jdbcTemplate.queryForObject(SETTING_COUNT_SQL, Long.class);
-    Long userCount = jdbcTemplate.queryForObject(COUNT_USERS_SQL, Long.class);
-    assertTrue(productCount.longValue() >= PRODUCT_SEED_MIN);
-    assertEquals(SETTING_SEED_COUNT, settingCount.longValue());
-    assertTrue(userCount.longValue() >= MIN_USER_COUNT);
+    assertTrue(count(PRODUCT_COUNT_SQL) >= PRODUCT_SEED_MIN);
+    assertEquals(SETTING_SEED_COUNT, count(SETTING_COUNT_SQL));
+    assertTrue(count(COUNT_USERS_SQL) >= MIN_USER_COUNT);
+    assertEquals(PROVINCE_SEED_COUNT, count(PROVINCE_COUNT_SQL));
+    assertEquals(COMMUNE_SEED_COUNT, count(COMMUNE_COUNT_SQL));
+    // The listing count only shows that the table exists. The query fails if it does not.
+    assertTrue(count(LISTING_COUNT_SQL) >= 0L);
+  }
+
+  private long count(String sql) {
+    return jdbcTemplate.queryForObject(sql, Long.class).longValue();
+  }
+
+  private ObjectNode postBody(String title, String description, String productCode) {
+    ObjectNode quantity = objectMapper.createObjectNode()
+        .put("amount", 0)
+        .put("unit", "KG");
+    ObjectNode line = objectMapper.createObjectNode()
+        .put("productCode", productCode)
+        .put("pricePer100g", MINIMUM_PRICE);
+    line.set("quantity", quantity);
+    ArrayNode lines = objectMapper.createArrayNode();
+    lines.add(line);
+    ObjectNode body = objectMapper.createObjectNode()
+        .put("title", title)
+        .put("description", description);
+    body.set("lines", lines);
+    return body;
+  }
+
+  private ResultActions putLocation(String accessToken, String provinceCode, String communeCode)
+      throws Exception {
+    ObjectNode body = objectMapper.createObjectNode()
+        .put("provinceCode", provinceCode)
+        .put("communeCode", communeCode);
+    return mockMvc.perform(put(LOCATION_PATH)
+        .header(HttpHeaders.AUTHORIZATION, support.bearer(accessToken))
+        .contentType(MediaType.APPLICATION_JSON)
+        .content(body.toString()));
   }
 
   private ResultActions putPathAs(String template, String pathValue, String accessToken,

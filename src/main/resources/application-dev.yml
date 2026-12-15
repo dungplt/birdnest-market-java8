@@ -9,6 +9,10 @@ app:
   admin:
     seed-phone: ${ADMIN_SEED_PHONE:+84900000001}
     seed-password: ${ADMIN_SEED_PASSWORD:Admin#12345}
+  cors:
+    allowed-origins:
+      - http://localhost:3000
+      - http://localhost:5173
 management:
   endpoint:
     health:
