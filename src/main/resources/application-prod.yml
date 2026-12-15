@@ -9,6 +9,8 @@ app:
   admin:
     seed-phone: ${ADMIN_SEED_PHONE:}
     seed-password: ${ADMIN_SEED_PASSWORD:}
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:}
 management:
   endpoint:
     health:

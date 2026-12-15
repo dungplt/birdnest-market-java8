@@ -85,7 +85,26 @@ public enum ErrorCode {
 
   /** Deposit percents must add up to 100. */
   DEPOSIT_SUM_INVALID("SET-003", HttpStatus.BAD_REQUEST,
-      "Deposit percents must add up to 100.");
+      "Deposit percents must add up to 100."),
+
+  /** Post not found. */
+  LISTING_NOT_FOUND("LST-001", HttpStatus.NOT_FOUND, "Post not found."),
+
+  /** Not enough free stock for the post. */
+  FREE_STOCK_NOT_ENOUGH("LST-002", HttpStatus.CONFLICT, "Not enough free stock."),
+
+  /** Stock is below the quantity on switched-on posts. */
+  STOCK_BELOW_LISTINGS("LST-003", HttpStatus.CONFLICT,
+      "Stock is below the quantity on switched-on posts."),
+
+  /** The seller must set the province and commune first. */
+  LOCATION_NOT_SET("LST-004", HttpStatus.CONFLICT, "Set the province and commune first."),
+
+  /** Store not found. */
+  STORE_NOT_FOUND("LST-005", HttpStatus.NOT_FOUND, "Store not found."),
+
+  /** Province or commune is not valid. */
+  LOCATION_INVALID("LOC-001", HttpStatus.BAD_REQUEST, "Province or commune is not valid.");
 
   private final String code;
   private final HttpStatus status;

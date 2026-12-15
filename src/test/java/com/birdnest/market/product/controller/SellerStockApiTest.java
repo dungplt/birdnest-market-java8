@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.birdnest.market.common.ApiTestSupport;
 import com.birdnest.market.common.PostgresTestBase;
 import com.birdnest.market.common.ValidationLimits;
+import com.birdnest.market.listing.ListingTestSupport;
 import com.birdnest.market.product.ProductTestSupport;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -34,16 +35,34 @@ class SellerStockApiTest extends PostgresTestBase {
   private static final int GRAMS_50 = 50;
   private static final int GRAMS_1000 = 1000;
   private static final int GRAMS_MAX = 1000000;
+  private static final long CLEANED_PRICE = 2600000L;
 
   private final MockMvc mockMvc;
   private final ApiTestSupport support;
   private final ProductTestSupport products;
+  private final ListingTestSupport listings;
 
   @Autowired
-  SellerStockApiTest(MockMvc mockMvc, ApiTestSupport support, ProductTestSupport products) {
+  SellerStockApiTest(MockMvc mockMvc, ApiTestSupport support, ProductTestSupport products,
+      ListingTestSupport listings) {
     this.mockMvc = mockMvc;
     this.support = support;
     this.products = products;
+    this.listings = listings;
+  }
+
+  @Test
+  void stockBelowPostsIsRejected() throws Exception {
+    String token = listings.sellerWithLocation();
+    putStock(token, CLEANED, stockBody("1", KG)).andExpect(status().isOk());
+    listings.create(token, ListingTestSupport.postBody("Stock post",
+            ListingTestSupport.line(CLEANED, CLEANED_PRICE, "1000", G)))
+        .andExpect(status().isCreated());
+
+    putStock(token, CLEANED, stockBody("500", G))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.code").value("LST-003"));
+    putStock(token, CLEANED, stockBody("1", KG)).andExpect(status().isOk());
   }
 
   @Test
