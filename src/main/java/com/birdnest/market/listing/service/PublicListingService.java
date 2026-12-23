@@ -1,0 +1,45 @@
+package com.birdnest.market.listing.service;
+
+import com.birdnest.market.common.PageResponse;
+import com.birdnest.market.listing.dto.PostResponse;
+import com.birdnest.market.listing.dto.StoreResponse;
+import com.birdnest.market.listing.dto.SummaryResponse;
+
+/** The public side of the posts: the list, one post, and a seller's store. No login needed. */
+public interface PublicListingService {
+
+  /**
+   * Returns one page of the public posts, newest first.
+   *
+   * @param page the page index, or null for 0
+   * @param size the page size, or null for the default
+   * @return the page of summaries
+   * @throws com.birdnest.market.common.BusinessException COM-001 when the page or size is not
+   *     valid
+   */
+  PageResponse<SummaryResponse> list(Integer page, Integer size);
+
+  /**
+   * Returns one public post.
+   *
+   * @param listingId the post ID
+   * @return the post
+   * @throws com.birdnest.market.common.BusinessException LST-001 when the post is not public
+   */
+  PostResponse detail(Long listingId);
+
+  /**
+   * Returns the store of a seller: the seller block and one page of its public posts, newest
+   * first.
+   *
+   * @param sellerId the seller ID
+   * @param productCode the product type to keep, or null for all types
+   * @param page the page index, or null for 0
+   * @param size the page size, or null for the default
+   * @return the store
+   * @throws com.birdnest.market.common.BusinessException COM-001 when the page or size is not
+   *     valid, PRD-001 when the product code is unknown, or LST-005 when the seller is not a
+   *     public seller
+   */
+  StoreResponse store(Long sellerId, String productCode, Integer page, Integer size);
+}

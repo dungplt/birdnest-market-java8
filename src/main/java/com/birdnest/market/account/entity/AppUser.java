@@ -31,6 +31,9 @@ public class AppUser {
   @Column(name = "default_address")
   private String defaultAddress;
 
+  @Column(name = "commune_code")
+  private String communeCode;
+
   @Enumerated(EnumType.STRING)
   @Column(name = "role")
   private Role role;
@@ -84,6 +87,14 @@ public class AppUser {
 
   public void setDefaultAddress(String defaultAddress) {
     this.defaultAddress = defaultAddress;
+  }
+
+  public String getCommuneCode() {
+    return communeCode;
+  }
+
+  public void setCommuneCode(String communeCode) {
+    this.communeCode = communeCode;
   }
 
   public Role getRole() {

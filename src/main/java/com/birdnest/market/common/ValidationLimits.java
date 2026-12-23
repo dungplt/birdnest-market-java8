@@ -57,5 +57,14 @@ public final class ValidationLimits {
   /** Maximum fraction digits of an amount in a quantity request. */
   public static final int AMOUNT_FRACTION_DIGITS_MAX = 3;
 
+  /** Maximum length of a post title. */
+  public static final int TITLE_MAX = 150;
+
+  /** Maximum length of a post description. */
+  public static final int DESCRIPTION_MAX = 2000;
+
+  /** Maximum number of product lines in one post. Each product type appears once. */
+  public static final int LISTING_LINES_MAX = 2;
+
   private ValidationLimits() {}
 }

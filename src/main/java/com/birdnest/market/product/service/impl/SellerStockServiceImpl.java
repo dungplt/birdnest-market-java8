@@ -12,6 +12,7 @@ import com.birdnest.market.product.entity.SellerStock;
 import com.birdnest.market.product.entity.SellerStockId;
 import com.birdnest.market.product.repository.SellerStockRepository;
 import com.birdnest.market.product.service.SellerStockService;
+import com.birdnest.market.product.service.StockCommitments;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -28,19 +29,22 @@ public class SellerStockServiceImpl implements SellerStockService {
 
   private final SellerStockRepository stocks;
   private final AppUserRepository users;
+  private final StockCommitments commitments;
   private final Clock clock;
 
   /**
    * Creates the service.
    *
    * @param stocks data access for seller stock
-   * @param users data access for users, to read the seller flag
+   * @param users data access for users, to lock and read the seller flag
+   * @param commitments grams on the switched-on posts of a seller
    * @param clock the clock for all times
    */
   public SellerStockServiceImpl(SellerStockRepository stocks, AppUserRepository users,
-      Clock clock) {
+      StockCommitments commitments, Clock clock) {
     this.stocks = stocks;
     this.users = users;
+    this.commitments = commitments;
     this.clock = clock;
   }
 
@@ -58,7 +62,8 @@ public class SellerStockServiceImpl implements SellerStockService {
   }
 
   /**
-   * Replaces the stock of a seller for one product. The seller flag is read from the database.
+   * Replaces the stock of a seller for one product. The seller row is locked first. The new stock
+   * may not be below the grams on the switched-on posts.
    *
    * @param sellerId the seller ID
    * @param productCode the product code text
@@ -71,6 +76,9 @@ public class SellerStockServiceImpl implements SellerStockService {
     requireSeller(sellerId);
     ProductCode code = ProductCode.parse(productCode);
     long grams = Quantities.toGrams(request.getAmount(), request.getUnit());
+    if (grams < commitments.committedGrams(sellerId, code)) {
+      throw new BusinessException(ErrorCode.STOCK_BELOW_LISTINGS);
+    }
     stocks.upsert(sellerId, code.name(), grams, Instant.now(clock));
     SellerStock row = stocks.findById(new SellerStockId(sellerId, code))
         .orElseThrow(IllegalStateException::new);
@@ -92,8 +100,9 @@ public class SellerStockServiceImpl implements SellerStockService {
     return listOwn(userId);
   }
 
+  /** Locks the seller row. It is the first statement of a write, so the stock rule holds. */
   private void requireSeller(Long sellerId) {
-    boolean seller = users.findById(sellerId).map(AppUser::isSeller).orElse(false);
+    boolean seller = users.lockById(sellerId).map(AppUser::isSeller).orElse(false);
     if (!seller) {
       throw new BusinessException(ErrorCode.FORBIDDEN);
     }
