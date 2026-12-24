@@ -14,6 +14,7 @@ import com.birdnest.market.common.ErrorCode;
 import com.birdnest.market.common.PageResponse;
 import com.birdnest.market.common.PhoneNumbers;
 import com.birdnest.market.common.ValidationLimits;
+import com.birdnest.market.order.service.SellerRevocation;
 import java.time.Clock;
 import java.time.Instant;
 import org.springframework.data.domain.Page;
@@ -33,6 +34,7 @@ public class AccountServiceImpl implements AccountService {
   private final AppUserRepository users;
   private final PasswordEncoder passwordEncoder;
   private final RefreshTokenService refreshTokens;
+  private final SellerRevocation sellerRevocation;
   private final Clock clock;
 
   /**
@@ -41,13 +43,15 @@ public class AccountServiceImpl implements AccountService {
    * @param users data access for users
    * @param passwordEncoder hashes passwords
    * @param refreshTokens revokes the refresh tokens of a user
+   * @param sellerRevocation handles the open orders of a revoked seller
    * @param clock the clock for all times
    */
   public AccountServiceImpl(AppUserRepository users, PasswordEncoder passwordEncoder,
-      RefreshTokenService refreshTokens, Clock clock) {
+      RefreshTokenService refreshTokens, SellerRevocation sellerRevocation, Clock clock) {
     this.users = users;
     this.passwordEncoder = passwordEncoder;
     this.refreshTokens = refreshTokens;
+    this.sellerRevocation = sellerRevocation;
     this.clock = clock;
   }
 
@@ -185,21 +189,25 @@ public class AccountServiceImpl implements AccountService {
   }
 
   /**
-   * Removes the seller flag of a user. The user must be a seller.
+   * Removes the seller flag of a user. The user must be a seller. The seller row is locked before
+   * any other read of the user, so a seller action that waits for this lock sees the new flag.
    *
    * @param userId id of the user
+   * @param reason the reason text, sent in the notifications
    * @return the profile after the change
    */
   @PreAuthorize(ADMIN_ONLY)
   @Transactional
   @Override
-  public ProfileResponse revokeSeller(Long userId) {
-    AppUser user = findUser(userId);
+  public ProfileResponse revokeSeller(Long userId, String reason) {
+    AppUser user = users.lockById(userId)
+        .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
     if (!user.isSeller()) {
       throw new BusinessException(ErrorCode.NOT_A_SELLER);
     }
     user.setSeller(false);
     user.setUpdatedAt(Instant.now(clock));
+    sellerRevocation.onSellerRevoked(userId, reason);
     return ProfileResponse.from(user);
   }
 

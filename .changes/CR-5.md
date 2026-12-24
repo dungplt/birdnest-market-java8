@@ -1,0 +1,1 @@
+Buyers add posts to a cart and check out, which makes one order for each seller, paid in cash on delivery; each seller confirms, ships, and delivers its order, and the buyer confirms receipt to complete it. When an admin revokes a seller, its open orders are cancelled or, when shipping, still delivered by that seller, and the buyers and the seller get a notification.

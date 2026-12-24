@@ -1,6 +1,7 @@
 package com.birdnest.market.account.controller;
 
 import com.birdnest.market.account.dto.ProfileResponse;
+import com.birdnest.market.account.dto.RevokeSellerRequest;
 import com.birdnest.market.account.dto.RoleChangeRequest;
 import com.birdnest.market.account.service.AccountService;
 import com.birdnest.market.common.PageResponse;
@@ -84,13 +85,15 @@ public class AdminAccountController {
   }
 
   /**
-   * Removes the seller flag of a user.
+   * Removes the seller flag of a user, with a reason for the notifications.
    *
    * @param id the user ID
+   * @param request the reason
    * @return the profile after the change
    */
   @PostMapping("/{id}/seller/revoke")
-  public ProfileResponse revokeSeller(@PathVariable("id") Long id) {
-    return accountService.revokeSeller(id);
+  public ProfileResponse revokeSeller(@PathVariable("id") Long id,
+      @Valid @RequestBody RevokeSellerRequest request) {
+    return accountService.revokeSeller(id, request.getReason());
   }
 }

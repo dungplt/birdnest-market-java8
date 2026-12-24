@@ -8,3 +8,8 @@ logs/
 
 # Local helper scripts for this machine
 /run.sh
+
+# Local Docker files, not committed
+Dockerfile
+.dockerignore
+docker-app.sh

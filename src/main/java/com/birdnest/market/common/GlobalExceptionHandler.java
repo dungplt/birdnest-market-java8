@@ -35,7 +35,9 @@ public class GlobalExceptionHandler {
    */
   @ExceptionHandler(BusinessException.class)
   public ResponseEntity<ErrorResponse> handleBusiness(BusinessException ex) {
-    return respond(ex.getErrorCode(), null);
+    ErrorCode code = ex.getErrorCode();
+    return ResponseEntity.status(code.getStatus())
+        .body(new ErrorResponse(code.getCode(), ex.getMessage(), null));
   }
 
   /**

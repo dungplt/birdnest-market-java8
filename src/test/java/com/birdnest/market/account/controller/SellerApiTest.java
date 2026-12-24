@@ -14,6 +14,7 @@ import com.birdnest.market.common.ValidationLimits;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.util.Arrays;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -362,7 +363,9 @@ class SellerApiTest extends PostgresTestBase {
 
   private ResultActions revoke(String token, long userId) throws Exception {
     return mockMvc.perform(post(REVOKE_PATH, userId)
-        .header(HttpHeaders.AUTHORIZATION, support.bearer(token)));
+        .header(HttpHeaders.AUTHORIZATION, support.bearer(token))
+        .contentType(MediaType.APPLICATION_JSON)
+        .content(objectMapper.createObjectNode().put("reason", "Test revoke").toString()));
   }
 
   /**

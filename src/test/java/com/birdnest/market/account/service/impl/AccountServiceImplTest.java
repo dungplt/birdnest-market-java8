@@ -16,6 +16,7 @@ import com.birdnest.market.account.service.AccountService;
 import com.birdnest.market.auth.service.RefreshTokenService;
 import com.birdnest.market.common.BusinessException;
 import com.birdnest.market.common.ErrorCode;
+import com.birdnest.market.order.service.SellerRevocation;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -42,9 +43,10 @@ class AccountServiceImplTest {
   private final AppUserRepository users = mock(AppUserRepository.class);
   private final PasswordEncoder passwordEncoder = mock(PasswordEncoder.class);
   private final RefreshTokenService refreshTokens = mock(RefreshTokenService.class);
+  private final SellerRevocation sellerRevocation = mock(SellerRevocation.class);
   private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
   private final AccountService service =
-      new AccountServiceImpl(users, passwordEncoder, refreshTokens, clock);
+      new AccountServiceImpl(users, passwordEncoder, refreshTokens, sellerRevocation, clock);
 
   @Test
   void registerNormalizesPhone() {

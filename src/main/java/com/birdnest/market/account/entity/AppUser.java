@@ -9,10 +9,16 @@ import javax.persistence.GeneratedValue;
 import javax.persistence.GenerationType;
 import javax.persistence.Id;
 import javax.persistence.Table;
+import org.hibernate.annotations.DynamicUpdate;
 
-/** A user account. Maps table {@code app_user}. */
+/**
+ * A user account. Maps table {@code app_user}. The update writes only the changed columns, so a
+ * save of an old copy does not write back a value that another request changed (for example the
+ * seller flag after a revoke).
+ */
 @Entity
 @Table(name = "app_user")
+@DynamicUpdate
 public class AppUser {
 
   @Id

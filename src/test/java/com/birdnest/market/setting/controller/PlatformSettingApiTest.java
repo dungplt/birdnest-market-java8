@@ -54,6 +54,7 @@ class PlatformSettingApiTest extends PostgresTestBase {
   private static final long PLATFORM_SHARE = 30L;
   private static final long PRE_PAY_VALUE = 50L;
   private static final long OTHER_PRE_PAY = 10L;
+  private static final long DAYS_SEED = 2L;
   private static final long DAYS_VALUE = 7L;
   private static final long DAYS_ZERO = 0L;
   private static final long DAYS_OVER_MAX = 366L;
@@ -84,6 +85,7 @@ class PlatformSettingApiTest extends PostgresTestBase {
     assertEquals(SETTING_COUNT, body.size());
     assertEquals(SELLER_SEED, settingOf(body, DEPOSIT_SELLER).get(VALUE).asLong());
     assertEquals(PLATFORM_SEED, settingOf(body, DEPOSIT_PLATFORM).get(VALUE).asLong());
+    assertEquals(DAYS_SEED, settingOf(body, DAYS).get(VALUE).asLong());
     assertTrue(settingOf(body, PRE_PAY).get(VALUE).isNull());
     assertTrue(settingOf(body, PRE_PAY).get(UPDATED_BY).isNull());
   }

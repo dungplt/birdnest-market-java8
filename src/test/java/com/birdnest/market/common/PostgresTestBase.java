@@ -35,5 +35,6 @@ public abstract class PostgresTestBase {
     registry.add("spring.datasource.password", POSTGRES::getPassword);
     registry.add("app.jwt.secret", () -> TEST_JWT_SECRET);
     registry.add("app.security.bcrypt-strength", () -> TEST_BCRYPT_STRENGTH);
+    registry.add("app.order.expiry-enabled", () -> "false");
   }
 }
