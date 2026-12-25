@@ -25,7 +25,10 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
-/** API tests of seller requests (endpoint 10) and the admin review of them (endpoints 15 to 18). */
+/**
+ * API tests of seller requests (endpoint 10), the own request, and the admin review of them
+ * (endpoints 15 to 18).
+ */
 class SellerApiTest extends PostgresTestBase {
 
   private static final String PASSWORD = "Password#123";
@@ -37,6 +40,7 @@ class SellerApiTest extends PostgresTestBase {
   private static final String APPROVED = "APPROVED";
   private static final String REJECTED = "REJECTED";
   private static final String SUBMIT_PATH = "/api/seller-requests";
+  private static final String OWN_REQUEST_PATH = SUBMIT_PATH + "/me";
   private static final String ME_PATH = "/api/accounts/me";
   private static final String ADMIN_REQUESTS_PATH = "/api/admin/seller-requests";
   private static final String APPROVE_PATH = ADMIN_REQUESTS_PATH + "/{id}/approve";
@@ -138,6 +142,40 @@ class SellerApiTest extends PostgresTestBase {
     mockMvc.perform(post(SUBMIT_PATH)
             .contentType(MediaType.APPLICATION_JSON)
             .content(requestBody(BUSINESS_NAME, NOTE).toString()))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.code").value("AUTH-001"));
+  }
+
+  @Test
+  void ownRequestShowsNewestOfCallerOnly() throws Exception {
+    String token = userToken();
+    long firstId = createPending(token).get("id").asLong();
+    reject(adminToken(), firstId, REASON).andExpect(status().isOk());
+    createPending(userToken());
+
+    ownRequest(token)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.id").value(firstId))
+        .andExpect(jsonPath("$.status").value(REJECTED))
+        .andExpect(jsonPath("$.rejectReason").value(REASON));
+
+    long secondId = createPending(token).get("id").asLong();
+    ownRequest(token)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.id").value(secondId))
+        .andExpect(jsonPath("$.status").value(PENDING));
+  }
+
+  @Test
+  void ownRequestReturns404WhenNone() throws Exception {
+    ownRequest(userToken())
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.code").value("SEL-003"));
+  }
+
+  @Test
+  void ownRequestRequiresLogin() throws Exception {
+    mockMvc.perform(get(OWN_REQUEST_PATH))
         .andExpect(status().isUnauthorized())
         .andExpect(jsonPath("$.code").value("AUTH-001"));
   }
@@ -339,6 +377,11 @@ class SellerApiTest extends PostgresTestBase {
         .header(HttpHeaders.AUTHORIZATION, support.bearer(token))
         .contentType(MediaType.APPLICATION_JSON)
         .content(body.toString()));
+  }
+
+  private ResultActions ownRequest(String token) throws Exception {
+    return mockMvc.perform(get(OWN_REQUEST_PATH)
+        .header(HttpHeaders.AUTHORIZATION, support.bearer(token)));
   }
 
   /** Submits a valid request and expects 201. */

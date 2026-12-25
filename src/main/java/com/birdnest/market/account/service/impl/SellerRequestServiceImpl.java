@@ -70,6 +70,19 @@ public class SellerRequestServiceImpl implements SellerRequestService {
   }
 
   /**
+   * Returns the newest seller request of a user.
+   *
+   * @param userId id of the user
+   * @return the newest request
+   */
+  @Override
+  public SellerRequestResponse getOwn(Long userId) {
+    return requests.findFirstByUserIdOrderByIdDesc(userId)
+        .map(SellerRequestResponse::from)
+        .orElseThrow(() -> new BusinessException(ErrorCode.SELLER_REQUEST_NOT_FOUND));
+  }
+
+  /**
    * Returns one page of seller requests with the given status, oldest first.
    *
    * @param status the status name, or null for PENDING
