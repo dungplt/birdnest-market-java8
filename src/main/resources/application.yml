@@ -25,3 +25,6 @@ app:
     bcrypt-strength: 10
   cors:
     allowed-origins: []
+  order:
+    expiry-enabled: true
+    expiry-interval: PT1H

@@ -39,6 +39,7 @@ class SellerStockFlowTest extends PostgresTestBase {
   private static final String SELLER_PRICES_PATH = "/api/seller/prices";
   private static final String ADMIN_STOCK_PATH = "/api/admin/sellers/{userId}/stock";
   private static final String REVOKE_PATH = "/api/admin/users/{id}/seller/revoke";
+  private static final String REVOKE_BODY = "{\"reason\":\"Test revoke\"}";
   private static final String RAW = "RAW_NEST";
   private static final long STOCK_GRAMS = 1050L;
   private static final long PRICE_PER_100G = 1800000L;
@@ -106,7 +107,9 @@ class SellerStockFlowTest extends PostgresTestBase {
 
     // 5. The admin revokes the seller: 200, and the flag is false in the database.
     mockMvc.perform(post(REVOKE_PATH, sellerId)
-            .header(HttpHeaders.AUTHORIZATION, support.bearer(admin)))
+            .header(HttpHeaders.AUTHORIZATION, support.bearer(admin))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(REVOKE_BODY))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.seller").value(false));
     assertFalse(userOf(sellerId).isSeller());

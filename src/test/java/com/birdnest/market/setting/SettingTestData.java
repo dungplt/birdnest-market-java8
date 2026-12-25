@@ -12,6 +12,7 @@ public final class SettingTestData {
 
   private static final String RESET_SQL = "UPDATE platform_setting SET setting_value = CASE"
       + " setting_key WHEN 'deposit_seller_pct' THEN 80 WHEN 'deposit_platform_pct' THEN 20"
+      + " WHEN 'order_confirm_timeout_days' THEN 2"
       + " ELSE NULL END, updated_by = NULL, updated_at = NULL";
   private static final String ITEMS = "items";
   private static final String KEY = "key";
@@ -20,7 +21,8 @@ public final class SettingTestData {
   private SettingTestData() {}
 
   /**
-   * Puts the seed values back: deposit 80 and 20, the other values NULL, and no audit columns.
+   * Puts the seed values back: deposit 80 and 20, confirm timeout 2, the other values
+   * NULL, and no audit columns.
    * Each test that changes a setting calls this after it ends.
    *
    * @param jdbc the JDBC template of the test database

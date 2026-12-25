@@ -38,4 +38,22 @@ public interface SellerStockRepository extends JpaRepository<SellerStock, Seller
       nativeQuery = true)
   int upsert(@Param("sellerId") Long sellerId, @Param("productCode") String productCode,
       @Param("grams") long grams, @Param("updatedAt") Instant updatedAt);
+
+  /**
+   * Lowers the grams of a stock row, only when the row holds at least that many grams. One
+   * statement, so no other write can come between the check and the change. It does not clear the
+   * persistence context.
+   *
+   * @param sellerId the seller ID
+   * @param productCode the product code name
+   * @param grams the grams to take off
+   * @param updatedAt the time of the change
+   * @return 1 when the row was lowered, 0 when the row is missing or holds fewer grams
+   */
+  @Modifying(flushAutomatically = true)
+  @Query(value = "UPDATE seller_stock SET grams = grams - :grams, updated_at = :updatedAt "
+      + "WHERE seller_id = :sellerId AND product_code = :productCode AND grams >= :grams",
+      nativeQuery = true)
+  int decrease(@Param("sellerId") Long sellerId, @Param("productCode") String productCode,
+      @Param("grams") long grams, @Param("updatedAt") Instant updatedAt);
 }

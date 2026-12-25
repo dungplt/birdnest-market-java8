@@ -21,6 +21,16 @@ public interface ListingRepository extends JpaRepository<Listing, Long> {
       + "where u.id = l.sellerId and u.seller = true and u.locked = false)";
 
   /**
+   * Finds the seller of a post without loading the post. The order flow uses it to lock the seller
+   * row before it reads the post.
+   *
+   * @param id the post ID
+   * @return the seller ID, or empty when no post has this ID
+   */
+  @Query("select l.sellerId from Listing l where l.id = :id")
+  Optional<Long> findSellerIdById(@Param("id") Long id);
+
+  /**
    * Finds a post only when it belongs to the seller. Another seller's post is not found.
    *
    * @param id the post ID

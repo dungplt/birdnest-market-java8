@@ -104,7 +104,31 @@ public enum ErrorCode {
   STORE_NOT_FOUND("LST-005", HttpStatus.NOT_FOUND, "Store not found."),
 
   /** Province or commune is not valid. */
-  LOCATION_INVALID("LOC-001", HttpStatus.BAD_REQUEST, "Province or commune is not valid.");
+  LOCATION_INVALID("LOC-001", HttpStatus.BAD_REQUEST, "Province or commune is not valid."),
+
+  /** Order not found. */
+  ORDER_NOT_FOUND("ORD-001", HttpStatus.NOT_FOUND, "Order not found."),
+
+  /** The order cannot change to that status. */
+  ORDER_STATUS_INVALID("ORD-002", HttpStatus.CONFLICT,
+      "This order cannot change to that status."),
+
+  /** Not enough quantity on the post for the ordered grams. */
+  LINE_QUANTITY_NOT_ENOUGH("ORD-003", HttpStatus.CONFLICT, "Not enough quantity on the post."),
+
+  /** The buyer cannot order from own post. */
+  OWN_LISTING("ORD-004", HttpStatus.CONFLICT, "You cannot order from your own post."),
+
+  /** Online payment is not available yet. */
+  ONLINE_NOT_AVAILABLE("ORD-005", HttpStatus.BAD_REQUEST,
+      "Online payment is not available yet."),
+
+  /** The cart is empty. */
+  CART_EMPTY("ORD-006", HttpStatus.CONFLICT, "The cart is empty."),
+
+  /** The cart changed during checkout. The buyer tries again. */
+  CART_CHANGED("ORD-007", HttpStatus.CONFLICT,
+      "The cart changed during checkout. Try again.");
 
   private final String code;
   private final HttpStatus status;

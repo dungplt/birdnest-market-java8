@@ -12,7 +12,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.birdnest.market.common.ApiTestSupport;
 import com.birdnest.market.common.PostgresTestBase;
 import com.birdnest.market.listing.ListingTestSupport;
+import com.birdnest.market.order.CartTestSupport;
+import com.birdnest.market.order.CheckoutTestSupport;
+import com.birdnest.market.order.OrderTestSupport;
 import com.birdnest.market.product.ProductTestSupport;
+import com.birdnest.market.product.entity.ProductCode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -80,6 +84,9 @@ class SqlInjectionApiTest extends PostgresTestBase {
   private static final String ME_PASSWORD_PATH = "/api/accounts/me/password";
   private static final String SELLER_REQUEST_PATH = "/api/seller-requests";
   private static final String ADMIN_SELLER_REQUEST_PATH = "/api/admin/seller-requests/";
+  private static final String ADMIN_USERS_PATH = "/api/admin/users/";
+  private static final String REVOKE_SUFFIX = "/seller/revoke";
+  private static final String NOTIFICATIONS_PATH = "/api/notifications";
   private static final String REJECT_SUFFIX = "/reject";
   private static final String FIELD_ID = "id";
   private static final String FIELD_ACCESS_TOKEN = "accessToken";
@@ -123,6 +130,22 @@ class SqlInjectionApiTest extends PostgresTestBase {
   private static final String LISTING_COUNT_SQL = "SELECT count(*) FROM listing";
   private static final long PROVINCE_SEED_COUNT = 34L;
   private static final long COMMUNE_SEED_COUNT = 3321L;
+  private static final String ORDERS_PATH = "/api/orders";
+  private static final String SELLER_ORDERS_PATH = "/api/seller/orders";
+  private static final String SELLER_CONFIRM_ACTION = "confirm";
+  private static final String ORDER_POST_GRAMS = "500";
+  private static final String ORDER_LINE_GRAMS = "300";
+  private static final long CART_GRAMS = 300L;
+  private static final String ORDER_FIELD_DELIVERY_ADDRESS = "deliveryAddress";
+  private static final String ORDER_FIELD_PHONE = "phone";
+  private static final String ORDER_FIELD_PAYMENT_METHOD = "paymentMethod";
+  private static final String ORDER_STATUS_CONFIRMED = "SELLER_CONFIRMED";
+  private static final String JSON_FIRST_ORDER_DELIVERY_ADDRESS = "$.orders[0].deliveryAddress";
+  private static final String JSON_ORDER_STATUS = "$.status";
+  private static final String PARAM_STATUS = "status";
+  private static final String COUNT_ORDERS_SQL = "SELECT count(*) FROM customer_order";
+  private static final String DELIVERY_ADDRESS_SQL =
+      "SELECT delivery_address FROM customer_order WHERE id = ?";
 
   private final MockMvc mockMvc;
   private final ApiTestSupport support;
@@ -130,16 +153,23 @@ class SqlInjectionApiTest extends PostgresTestBase {
   private final JdbcTemplate jdbcTemplate;
   private final ProductTestSupport products;
   private final ListingTestSupport listings;
+  private final OrderTestSupport orders;
+  private final CartTestSupport cart;
+  private final CheckoutTestSupport checkout;
 
   @Autowired
   SqlInjectionApiTest(MockMvc mockMvc, ApiTestSupport support, ObjectMapper objectMapper,
-      JdbcTemplate jdbcTemplate, ProductTestSupport products, ListingTestSupport listings) {
+      JdbcTemplate jdbcTemplate, ProductTestSupport products, ListingTestSupport listings,
+      OrderTestSupport orders, CartTestSupport cart, CheckoutTestSupport checkout) {
     this.mockMvc = mockMvc;
     this.support = support;
     this.objectMapper = objectMapper;
     this.jdbcTemplate = jdbcTemplate;
     this.products = products;
     this.listings = listings;
+    this.orders = orders;
+    this.cart = cart;
+    this.checkout = checkout;
   }
 
   @ParameterizedTest
@@ -591,6 +621,193 @@ class SqlInjectionApiTest extends PostgresTestBase {
     assertThrows(RequestRejectedException.class,
         () -> putPathAs(SELLER_LISTING_ACTIVE_PATH, PAYLOAD_DROP_TABLE, token, active));
     assertTablesIntact();
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+    PAYLOAD_OR_QUOTED,
+    PAYLOAD_OR_COMMENT,
+    PAYLOAD_DROP_TABLE,
+  })
+  void checkoutDeliveryAddressWithSqlInjectionIsStoredAsPlainData(String payload)
+      throws Exception {
+    OrderTestSupport.Post post = orders.newPost(ORDER_POST_GRAMS, null);
+    OrderTestSupport.Buyer buyer = orders.newBuyer();
+    orders.putCartItem(buyer, post, ProductCode.RAW_NEST, CART_GRAMS);
+    long ordersBefore = count(COUNT_ORDERS_SQL);
+    ResultActions checkedOut = checkout.checkout(buyer.token(),
+        bodyWith(ORDER_FIELD_DELIVERY_ADDRESS, payload))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath(JSON_FIRST_ORDER_DELIVERY_ADDRESS).value(payload));
+    long id = support.readJson(checkedOut.andReturn()).get("orders").get(0).get("id").asLong();
+
+    assertEquals(payload, jdbcTemplate.queryForObject(DELIVERY_ADDRESS_SQL, String.class, id));
+    assertEquals(ordersBefore + 1L, count(COUNT_ORDERS_SQL));
+    assertTablesIntact();
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+    PAYLOAD_OR_QUOTED,
+    PAYLOAD_OR_COMMENT,
+    PAYLOAD_DROP_TABLE,
+  })
+  void checkoutPhoneWithSqlInjectionIsRejected(String payload) throws Exception {
+    OrderTestSupport.Post post = orders.newPost(ORDER_POST_GRAMS, null);
+    OrderTestSupport.Buyer buyer = orders.newBuyer();
+    orders.putCartItem(buyer, post, ProductCode.RAW_NEST, CART_GRAMS);
+    long ordersBefore = count(COUNT_ORDERS_SQL);
+    checkout.checkout(buyer.token(), bodyWith(ORDER_FIELD_PHONE, payload))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath(JSON_CODE).value(CODE_COM_001));
+
+    assertEquals(ordersBefore, count(COUNT_ORDERS_SQL));
+    assertTablesIntact();
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+    PAYLOAD_OR_QUOTED,
+    PAYLOAD_OR_COMMENT,
+    PAYLOAD_DROP_TABLE,
+  })
+  void checkoutPaymentMethodWithSqlInjectionIsRejected(String payload) throws Exception {
+    OrderTestSupport.Post post = orders.newPost(ORDER_POST_GRAMS, null);
+    OrderTestSupport.Buyer buyer = orders.newBuyer();
+    orders.putCartItem(buyer, post, ProductCode.RAW_NEST, CART_GRAMS);
+    long ordersBefore = count(COUNT_ORDERS_SQL);
+    checkout.checkout(buyer.token(), bodyWith(ORDER_FIELD_PAYMENT_METHOD, payload))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath(JSON_CODE).value(CODE_COM_001));
+
+    assertEquals(ordersBefore, count(COUNT_ORDERS_SQL));
+    assertTablesIntact();
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+    PAYLOAD_OR_QUOTED,
+    PAYLOAD_OR_COMMENT,
+    PAYLOAD_DROP_TABLE,
+  })
+  void cartItemProductCodeWithSqlInjectionIsUnknownProduct(String payload) throws Exception {
+    OrderTestSupport.Post post = orders.newPost(ORDER_POST_GRAMS, null);
+    OrderTestSupport.Buyer buyer = orders.newBuyer();
+    cart.putItem(buyer.token(),
+            CartTestSupport.itemBody(post.listingId(), payload, CART_GRAMS, ""))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath(JSON_CODE).value(CODE_PRD_001));
+
+    assertEquals(0, orders.cartItems(buyer.id()).size());
+    assertTablesIntact();
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+    PAYLOAD_OR_QUOTED,
+    PAYLOAD_OR_COMMENT,
+  })
+  void cartItemPathProductCodeWithSqlInjectionIsUnknownProduct(String payload) throws Exception {
+    OrderTestSupport.Post post = orders.newPost(ORDER_POST_GRAMS, null);
+    OrderTestSupport.Buyer buyer = orders.newBuyer();
+    cart.removeItem(buyer.token(), post.listingId(), payload)
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath(JSON_CODE).value(CODE_PRD_001));
+
+    assertTablesIntact();
+  }
+
+  @Test
+  void cartItemPathProductCodeWithSemicolonIsRejectedByFirewall() throws Exception {
+    OrderTestSupport.Post post = orders.newPost(ORDER_POST_GRAMS, null);
+    OrderTestSupport.Buyer buyer = orders.newBuyer();
+    assertThrows(RequestRejectedException.class,
+        () -> cart.removeItem(buyer.token(), post.listingId(), PAYLOAD_DROP_TABLE));
+    assertTablesIntact();
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+    PAYLOAD_OR_QUOTED,
+    PAYLOAD_OR_COMMENT,
+    PAYLOAD_DROP_TABLE,
+  })
+  void buyerOrderListStatusWithSqlInjectionIsBadRequest(String payload) throws Exception {
+    OrderTestSupport.Buyer buyer = orders.newBuyer();
+    mockMvc.perform(get(ORDERS_PATH)
+            .header(HttpHeaders.AUTHORIZATION, support.bearer(buyer.token()))
+            .param(PARAM_STATUS, payload))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath(JSON_CODE).value(CODE_COM_001));
+    assertTablesIntact();
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+    PAYLOAD_OR_QUOTED,
+    PAYLOAD_OR_COMMENT,
+    PAYLOAD_DROP_TABLE,
+  })
+  void sellerOrderListStatusWithSqlInjectionIsBadRequest(String payload) throws Exception {
+    String token = products.newSellerToken();
+    mockMvc.perform(get(SELLER_ORDERS_PATH)
+            .header(HttpHeaders.AUTHORIZATION, support.bearer(token))
+            .param(PARAM_STATUS, payload))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath(JSON_CODE).value(CODE_COM_001));
+    assertTablesIntact();
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+    PAYLOAD_OR_QUOTED,
+    PAYLOAD_OR_COMMENT,
+    PAYLOAD_DROP_TABLE,
+  })
+  void shipTripLinkWithSqlInjectionIsBadRequestAndOrderStaysConfirmed(String payload)
+      throws Exception {
+    OrderTestSupport.Post post = orders.newPost(ORDER_POST_GRAMS, null);
+    OrderTestSupport.Buyer buyer = orders.newBuyer();
+    long orderId = orders.placeLine(buyer, post, ORDER_LINE_GRAMS);
+    orders.sellerAction(post.sellerToken(), orderId, SELLER_CONFIRM_ACTION)
+        .andExpect(status().isOk());
+
+    orders.shipOrder(post.sellerToken(), orderId,
+        "{\"tripLink\":\"" + payload + "\"}")
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath(JSON_CODE).value(CODE_COM_001));
+
+    orders.getOrder(buyer.token(), orderId)
+        .andExpect(jsonPath(JSON_ORDER_STATUS).value(ORDER_STATUS_CONFIRMED));
+    assertTablesIntact();
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+    PAYLOAD_OR_QUOTED,
+    PAYLOAD_OR_COMMENT,
+    PAYLOAD_DROP_TABLE,
+  })
+  void revokeReasonWithSqlInjectionIsStoredAsPlainData(String payload) throws Exception {
+    String sellerToken = products.newSellerToken();
+    long sellerId = products.userId(sellerToken);
+    ObjectNode revoke = objectMapper.createObjectNode().put("reason", payload);
+    postJsonAs(ADMIN_USERS_PATH + sellerId + REVOKE_SUFFIX, products.adminToken(), revoke)
+        .andExpect(status().isOk());
+
+    mockMvc.perform(get(NOTIFICATIONS_PATH)
+            .header(HttpHeaders.AUTHORIZATION, support.bearer(sellerToken)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.items[0].reason").value(payload));
+    assertTablesIntact();
+  }
+
+  /**
+   * Builds a JSON body with one text field. The payloads have no double quote, so no escape is
+   * needed.
+   */
+  private static String bodyWith(String name, String value) {
+    return "{\"" + name + "\":\"" + value + "\"}";
   }
 
   private void assertTablesIntact() {

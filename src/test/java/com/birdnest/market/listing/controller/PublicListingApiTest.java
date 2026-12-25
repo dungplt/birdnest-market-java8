@@ -25,6 +25,7 @@ import java.util.Collections;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
@@ -39,6 +40,7 @@ class PublicListingApiTest extends PostgresTestBase {
   private static final String STORE_PATH = "/api/stores/{sellerId}";
   private static final String ADMIN_LOCK_PATH = "/api/admin/users/{id}/lock";
   private static final String ADMIN_REVOKE_PATH = "/api/admin/users/{id}/seller/revoke";
+  private static final String REVOKE_BODY = "{\"reason\":\"Test revoke\"}";
   private static final String RAW = "RAW_NEST";
   private static final String CLEANED = "CLEANED_NEST";
   private static final String THOUSAND = "1000";
@@ -195,7 +197,9 @@ class PublicListingApiTest extends PostgresTestBase {
     long revokedPost = postOf(revokedToken, "Revoked post", line(RAW, RAW_PRICE, HUNDRED, "G"));
     long revokedId = products.userId(revokedToken);
     mockMvc.perform(post(ADMIN_REVOKE_PATH, revokedId)
-            .header(AUTHORIZATION, support.bearer(admin)))
+            .header(AUTHORIZATION, support.bearer(admin))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(REVOKE_BODY))
         .andExpect(status().isOk());
     assertHidden(revokedPost, revokedId);
   }

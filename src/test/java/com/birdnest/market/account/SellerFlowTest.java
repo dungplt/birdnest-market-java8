@@ -50,6 +50,7 @@ class SellerFlowTest extends PostgresTestBase {
   private static final String APPROVE_PATH = ADMIN_REQUESTS_PATH + "/{id}/approve";
   private static final String REJECT_PATH = ADMIN_REQUESTS_PATH + "/{id}/reject";
   private static final String REVOKE_PATH = "/api/admin/users/{id}/seller/revoke";
+  private static final String REVOKE_BODY = "{\"reason\":\"Test revoke\"}";
   private static final String PAGE_PARAM = "page";
   private static final String SIZE_PARAM = "size";
   private static final String STATUS_PARAM = "status";
@@ -184,7 +185,9 @@ class SellerFlowTest extends PostgresTestBase {
 
   private ResultActions revoke(String adminToken, long userId) throws Exception {
     return mockMvc.perform(post(REVOKE_PATH, userId)
-        .header(HttpHeaders.AUTHORIZATION, support.bearer(adminToken)));
+        .header(HttpHeaders.AUTHORIZATION, support.bearer(adminToken))
+        .contentType(MediaType.APPLICATION_JSON)
+        .content(REVOKE_BODY));
   }
 
   /**

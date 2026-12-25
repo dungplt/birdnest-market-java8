@@ -79,10 +79,12 @@ public interface AccountService {
   ProfileResponse changeRole(Long callerId, Long userId, String role);
 
   /**
-   * Removes the seller flag of a user. The user must be a seller.
+   * Removes the seller flag of a user. The user must be a seller. The open orders of the seller
+   * are handled in the same transaction, and the buyers and the seller get a notification.
    *
    * @param userId id of the user
+   * @param reason the reason text, sent in the notifications
    * @return the profile after the change
    */
-  ProfileResponse revokeSeller(Long userId);
+  ProfileResponse revokeSeller(Long userId, String reason);
 }

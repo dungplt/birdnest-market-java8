@@ -66,5 +66,8 @@ public final class ValidationLimits {
   /** Maximum number of product lines in one post. Each product type appears once. */
   public static final int LISTING_LINES_MAX = 2;
 
+  /** Maximum length of a trip link of a shipped order. */
+  public static final int TRIP_LINK_MAX = 500;
+
   private ValidationLimits() {}
 }

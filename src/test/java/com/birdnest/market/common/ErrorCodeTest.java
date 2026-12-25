@@ -7,6 +7,7 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
 
 /** Unit tests of the error code list. */
 class ErrorCodeTest {
@@ -28,6 +29,24 @@ class ErrorCodeTest {
     for (ErrorCode error : ErrorCode.values()) {
       assertTrue(CODE_FORMAT.matcher(error.getCode()).matches(), error.getCode());
     }
+  }
+
+  @Test
+  void orderCodesHaveTheCodeAndStatusOfTheApi() {
+    assertEquals("ORD-001", ErrorCode.ORDER_NOT_FOUND.getCode());
+    assertEquals(HttpStatus.NOT_FOUND, ErrorCode.ORDER_NOT_FOUND.getStatus());
+    assertEquals("ORD-002", ErrorCode.ORDER_STATUS_INVALID.getCode());
+    assertEquals(HttpStatus.CONFLICT, ErrorCode.ORDER_STATUS_INVALID.getStatus());
+    assertEquals("ORD-003", ErrorCode.LINE_QUANTITY_NOT_ENOUGH.getCode());
+    assertEquals(HttpStatus.CONFLICT, ErrorCode.LINE_QUANTITY_NOT_ENOUGH.getStatus());
+    assertEquals("ORD-004", ErrorCode.OWN_LISTING.getCode());
+    assertEquals(HttpStatus.CONFLICT, ErrorCode.OWN_LISTING.getStatus());
+    assertEquals("ORD-005", ErrorCode.ONLINE_NOT_AVAILABLE.getCode());
+    assertEquals(HttpStatus.BAD_REQUEST, ErrorCode.ONLINE_NOT_AVAILABLE.getStatus());
+    assertEquals("ORD-006", ErrorCode.CART_EMPTY.getCode());
+    assertEquals(HttpStatus.CONFLICT, ErrorCode.CART_EMPTY.getStatus());
+    assertEquals("ORD-007", ErrorCode.CART_CHANGED.getCode());
+    assertEquals(HttpStatus.CONFLICT, ErrorCode.CART_CHANGED.getStatus());
   }
 
   @Test
