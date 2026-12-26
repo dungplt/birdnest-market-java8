@@ -14,6 +14,7 @@ import com.birdnest.market.common.ApiTestSupport;
 import com.birdnest.market.common.PostgresTestBase;
 import com.birdnest.market.listing.ListingTestSupport;
 import com.birdnest.market.product.ProductTestSupport;
+import java.util.Arrays;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
@@ -21,11 +22,12 @@ import org.springframework.test.web.servlet.MockMvc;
 
 /**
  * API tests of CORS and of the public GET paths. The dev profile (the default in tests) allows
- * http://localhost:3000 and http://localhost:5173.
+ * http://localhost:3000, http://localhost:5173, and http://localhost:4502 (AEM author).
  */
 class CorsApiTest extends PostgresTestBase {
 
   private static final String ALLOWED_ORIGIN = "http://localhost:3000";
+  private static final String AEM_ORIGIN = "http://localhost:4502";
   private static final String OTHER_ORIGIN = "http://evil.example";
   private static final String HEALTH_PATH = "/actuator/health";
   private static final String ME_PATH = "/api/accounts/me";
@@ -34,6 +36,8 @@ class CorsApiTest extends PostgresTestBase {
   private static final String STORE_PATH = "/api/stores/{sellerId}";
   private static final String PROVINCES_PATH = "/api/locations/provinces";
   private static final String SELLER_LISTINGS_PATH = "/api/seller/listings";
+  private static final String CART_PATH = "/api/cart";
+  private static final String CART_ITEM_PATH = "/api/cart/items/1/RAW_NEST";
   private static final String TEST_PASSWORD = "Password#123";
   private static final String ACCESS_TOKEN_FIELD = "accessToken";
   private static final String FLIPPED_A = "A";
@@ -88,6 +92,13 @@ class CorsApiTest extends PostgresTestBase {
         .andExpect(header().doesNotExist(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN));
   }
 
+  @Test
+  void aemAuthorOriginIsAllowed() throws Exception {
+    mockMvc.perform(get(LISTINGS_PATH).header(HttpHeaders.ORIGIN, AEM_ORIGIN))
+        .andExpect(status().isOk())
+        .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, AEM_ORIGIN));
+  }
+
   /**
    * The public GET paths answer without a token. The list, the provinces, an own post, and an own
    * store give 200. The unknown IDs give their error codes.
@@ -130,6 +141,19 @@ class CorsApiTest extends PostgresTestBase {
     mockMvc.perform(get(LISTINGS_PATH).header(HttpHeaders.AUTHORIZATION,
             support.bearer(tamper(token))))
         .andExpect(status().isUnauthorized());
+  }
+
+  @Test
+  void allowedOriginCanDeleteCartItems() throws Exception {
+    for (String path : Arrays.asList(CART_PATH, CART_ITEM_PATH)) {
+      mockMvc.perform(options(path)
+              .header(HttpHeaders.ORIGIN, ALLOWED_ORIGIN)
+              .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "DELETE")
+              .header(HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS, "Authorization"))
+          .andExpect(status().isOk())
+          .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_METHODS,
+              containsString("DELETE")));
+    }
   }
 
   /** Flips the first character of the signature, so the signature no longer matches. */

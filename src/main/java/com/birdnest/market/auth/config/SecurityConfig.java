@@ -143,7 +143,7 @@ public class SecurityConfig {
   private static CorsConfigurationSource corsSource(CorsProperties properties) {
     CorsConfiguration config = new CorsConfiguration();
     config.setAllowedOrigins(properties.getAllowedOrigins());
-    config.setAllowedMethods(Arrays.asList("GET", "POST", "PUT"));
+    config.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE"));
     config.setAllowedHeaders(Arrays.asList("Authorization", "Content-Type"));
     UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
     source.registerCorsConfiguration("/**", config);

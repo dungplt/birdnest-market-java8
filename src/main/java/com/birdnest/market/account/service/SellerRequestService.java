@@ -17,6 +17,14 @@ public interface SellerRequestService {
   SellerRequestResponse submit(Long userId, SubmitSellerRequest request);
 
   /**
+   * Returns the newest seller request of a user.
+   *
+   * @param userId id of the user
+   * @return the newest request
+   */
+  SellerRequestResponse getOwn(Long userId);
+
+  /**
    * Returns one page of seller requests with the given status, oldest first.
    *
    * @param status the status name, or null for PENDING
