@@ -3,6 +3,7 @@ package com.birdnest.market.listing.service.impl;
 import static com.birdnest.market.listing.ListingTestSupport.lineOf;
 import static com.birdnest.market.listing.ListingTestSupport.postRequest;
 import static com.birdnest.market.listing.ListingTestSupport.stockRequest;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -16,12 +17,14 @@ import com.birdnest.market.common.MutableClock;
 import com.birdnest.market.common.PostgresTestBase;
 import com.birdnest.market.common.QuantityUnit;
 import com.birdnest.market.listing.ListingTestSupport;
+import com.birdnest.market.listing.dto.PostFilter;
 import com.birdnest.market.listing.dto.PostResponse;
 import com.birdnest.market.listing.dto.StoreResponse;
 import com.birdnest.market.listing.dto.SummaryResponse;
 import com.birdnest.market.listing.service.PublicListingService;
 import com.birdnest.market.listing.service.SellerListingService;
 import com.birdnest.market.product.service.SellerStockService;
+import java.util.Collections;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -40,7 +43,10 @@ class PublicListingServiceImplTest extends PostgresTestBase {
   private static final String THOUSAND = "1000";
   private static final String ZERO = "0";
   private static final int TWO_ITEMS = 2;
+  private static final int MANY_CODES = 70_000;
+  private static final String PROVINCE_HANOI = "01";
   private static final long MISSING_ID = Long.MAX_VALUE;
+  private static final PostFilter ALL = new PostFilter(null, null, null, null);
 
   private final PublicListingService publicListings;
   private final SellerListingService sellerListings;
@@ -68,29 +74,57 @@ class PublicListingServiceImplTest extends PostgresTestBase {
   }
 
   @Test
-  void listShowsLowestAndHighestPriceAndStockOfPost() {
+  void listShowsPriceAndStockOfEachPost() {
     long sellerId = support.directSeller();
     stocks.set(sellerId, RAW, stockRequest(THOUSAND, QuantityUnit.G));
     stocks.set(sellerId, CLEANED, stockRequest(THOUSAND, QuantityUnit.G));
-    PostResponse post = sellerListings.create(sellerId, postRequest("Two lines",
-        lineOf(RAW, RAW_PRICE, FIVE_HUNDRED, QuantityUnit.G),
-        lineOf(CLEANED, CLEANED_PRICE, ZERO, QuantityUnit.G)));
+    PostResponse raw = sellerListings.create(sellerId, postRequest("Raw",
+        lineOf(RAW, RAW_PRICE, FIVE_HUNDRED, QuantityUnit.G)));
 
-    SummaryResponse item = publicListings.list(null, null).getItems().get(0);
+    SummaryResponse item = publicListings.list(ALL, null, null).getItems().get(0);
 
-    assertEquals(post.getId(), item.getId());
+    assertEquals(raw.getId(), item.getId());
     assertEquals(RAW_PRICE_VALUE, item.getPriceFrom());
-    assertEquals(CLEANED_PRICE_VALUE, item.getPriceTo());
+    assertEquals(RAW_PRICE_VALUE, item.getPriceTo());
     assertFalse(item.isOutOfStock());
     assertTrue(item.getImages().isEmpty());
     assertEquals(sellerId, item.getSeller().getId());
+
+    PostResponse empty = sellerListings.create(sellerId, postRequest("Empty",
+        lineOf(CLEANED, CLEANED_PRICE, ZERO, QuantityUnit.G)));
+
+    SummaryResponse emptyItem = publicListings.list(ALL, null, null).getItems().get(0);
+
+    assertEquals(empty.getId(), emptyItem.getId());
+    assertEquals(CLEANED_PRICE_VALUE, emptyItem.getPriceFrom());
+    assertEquals(CLEANED_PRICE_VALUE, emptyItem.getPriceTo());
+    assertTrue(emptyItem.isOutOfStock());
+  }
+
+  @Test
+  void listUnknownProvinceIsRejected() {
+    PostFilter filter = new PostFilter(null, null, Collections.singletonList("999"), null);
+
+    BusinessException ex = assertThrows(BusinessException.class,
+        () -> publicListings.list(filter, null, null));
+
+    assertEquals(ErrorCode.LOCATION_INVALID, ex.getErrorCode());
+  }
+
+  @Test
+  void listRepeatedProvinceCountsOnce() {
+    // PostgreSQL refuses a query with this many parameters, so each copy must not be one.
+    PostFilter filter = new PostFilter(null, null,
+        Collections.nCopies(MANY_CODES, PROVINCE_HANOI), null);
+
+    assertDoesNotThrow(() -> publicListings.list(filter, null, null));
   }
 
   @Test
   void storeNameFallsBackToStoreIdWithoutApprovedRequest() {
     long sellerId = support.directSeller();
 
-    StoreResponse store = publicListings.store(sellerId, null, null, null);
+    StoreResponse store = publicListings.store(sellerId, null, null, null, null);
 
     assertEquals("Store " + sellerId, store.getSeller().getName());
     assertEquals(0, store.getSeller().getListingCount());
@@ -107,7 +141,7 @@ class PublicListingServiceImplTest extends PostgresTestBase {
     sellerListings.create(sellerId, postRequest("Cleaned",
         lineOf(CLEANED, CLEANED_PRICE, HUNDRED, QuantityUnit.G)));
 
-    StoreResponse raw = publicListings.store(sellerId, RAW, null, null);
+    StoreResponse raw = publicListings.store(sellerId, RAW, null, null, null);
 
     assertEquals(TWO_ITEMS, raw.getSeller().getListingCount());
     assertEquals(1, raw.getListings().getTotalElements());
@@ -119,7 +153,7 @@ class PublicListingServiceImplTest extends PostgresTestBase {
     long sellerId = support.directSeller();
 
     BusinessException ex = assertThrows(BusinessException.class,
-        () -> publicListings.store(sellerId, "CARROT", null, null));
+        () -> publicListings.store(sellerId, "CARROT", null, null, null));
 
     assertEquals(ErrorCode.PRODUCT_NOT_FOUND, ex.getErrorCode());
   }
@@ -132,7 +166,7 @@ class PublicListingServiceImplTest extends PostgresTestBase {
     users.save(user);
 
     BusinessException ex = assertThrows(BusinessException.class,
-        () -> publicListings.store(sellerId, null, null, null));
+        () -> publicListings.store(sellerId, null, null, null, null));
 
     assertEquals(ErrorCode.STORE_NOT_FOUND, ex.getErrorCode());
   }

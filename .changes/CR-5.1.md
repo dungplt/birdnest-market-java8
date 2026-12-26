@@ -1,0 +1,1 @@
+Visitors can search the public post list by words of the title or the seller name, with or without Vietnamese accents, sort it by price (a store page too), and filter it by nest type and by one or more provinces; each post now sells one product, raw or cleaned nest, and an old post with both is split into two posts.
