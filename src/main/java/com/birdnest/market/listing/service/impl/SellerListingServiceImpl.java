@@ -31,7 +31,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -182,12 +181,6 @@ public class SellerListingServiceImpl implements SellerListingService {
    */
   private List<ListingLine> plan(Long sellerId, List<LineRequest> requests,
       Map<ProductCode, ListingLine> current) {
-    Set<String> codes = new HashSet<>();
-    for (LineRequest line : requests) {
-      if (!codes.add(line.getProductCode())) {
-        throw new BusinessException(ErrorCode.VALIDATION_FAILED);
-      }
-    }
     List<ListingLine> planned = new ArrayList<>();
     for (LineRequest line : requests) {
       ProductCode code = ProductCode.parse(line.getProductCode());

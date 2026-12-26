@@ -1,7 +1,9 @@
 package com.birdnest.market.listing.service;
 
 import com.birdnest.market.common.PageResponse;
+import com.birdnest.market.listing.dto.PostFilter;
 import com.birdnest.market.listing.dto.PostResponse;
+import com.birdnest.market.listing.dto.PostSort;
 import com.birdnest.market.listing.dto.StoreResponse;
 import com.birdnest.market.listing.dto.SummaryResponse;
 
@@ -9,15 +11,17 @@ import com.birdnest.market.listing.dto.SummaryResponse;
 public interface PublicListingService {
 
   /**
-   * Returns one page of the public posts, newest first.
+   * Returns one page of the public posts that match the search and the filters.
    *
+   * @param filter the search text, the filters, and the sort
    * @param page the page index, or null for 0
    * @param size the page size, or null for the default
    * @return the page of summaries
    * @throws com.birdnest.market.common.BusinessException COM-001 when the page or size is not
-   *     valid
+   *     valid, PRD-001 when the product code is unknown, or LOC-001 when a province code is
+   *     unknown
    */
-  PageResponse<SummaryResponse> list(Integer page, Integer size);
+  PageResponse<SummaryResponse> list(PostFilter filter, Integer page, Integer size);
 
   /**
    * Returns one public post.
@@ -29,11 +33,11 @@ public interface PublicListingService {
   PostResponse detail(Long listingId);
 
   /**
-   * Returns the store of a seller: the seller block and one page of its public posts, newest
-   * first.
+   * Returns the store of a seller: the seller block and one page of its public posts.
    *
    * @param sellerId the seller ID
    * @param productCode the product type to keep, or null for all types
+   * @param sort the order, or null for newest first
    * @param page the page index, or null for 0
    * @param size the page size, or null for the default
    * @return the store
@@ -41,5 +45,6 @@ public interface PublicListingService {
    *     valid, PRD-001 when the product code is unknown, or LST-005 when the seller is not a
    *     public seller
    */
-  StoreResponse store(Long sellerId, String productCode, Integer page, Integer size);
+  StoreResponse store(Long sellerId, String productCode, PostSort sort, Integer page,
+      Integer size);
 }

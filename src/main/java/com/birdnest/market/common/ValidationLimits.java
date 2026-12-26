@@ -30,6 +30,9 @@ public final class ValidationLimits {
   /** Exact length of a reset code. */
   public static final int CODE_LENGTH = 6;
 
+  /** Maximum length of a search text. */
+  public static final int SEARCH_MAX = 100;
+
   /** First page index. */
   public static final int PAGE_DEFAULT = 0;
 
@@ -63,8 +66,8 @@ public final class ValidationLimits {
   /** Maximum length of a post description. */
   public static final int DESCRIPTION_MAX = 2000;
 
-  /** Maximum number of product lines in one post. Each product type appears once. */
-  public static final int LISTING_LINES_MAX = 2;
+  /** Maximum number of product lines in one post. A post has one product. */
+  public static final int LISTING_LINES_MAX = 1;
 
   /** Maximum length of a trip link of a shipped order. */
   public static final int TRIP_LINK_MAX = 500;

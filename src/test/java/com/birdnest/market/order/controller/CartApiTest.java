@@ -348,11 +348,12 @@ class CartApiTest extends PostgresTestBase {
 
   @Test
   void deleteCartEmptiesTheCart() throws Exception {
-    Post post = api.newPost(POST_STOCK_FIVE_HUNDRED, POST_STOCK_THREE_HUNDRED);
+    Post post = api.newPost(POST_STOCK_FIVE_HUNDRED, null);
+    Post cleaned = api.newPostOfSeller(post, null, POST_STOCK_THREE_HUNDRED);
     Buyer buyer = api.newBuyer();
     cart.putItem(buyer.token(), itemBody(post.listingId(), RAW, GRAMS_FIFTY, NO_FLAGS))
         .andExpect(status().isOk());
-    cart.putItem(buyer.token(), itemBody(post.listingId(), CLEANED, GRAMS_FIFTY, NO_FLAGS))
+    cart.putItem(buyer.token(), itemBody(cleaned.listingId(), CLEANED, GRAMS_FIFTY, NO_FLAGS))
         .andExpect(status().isOk());
 
     cart.clearCart(buyer.token())

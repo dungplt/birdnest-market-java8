@@ -247,10 +247,11 @@ class OrderApiTest extends PostgresTestBase {
 
   @Test
   void checkoutCopiesPriceAndComputesTotals() throws Exception {
-    Post post = api.newPost(GRAMS_500, GRAMS_300);
+    Post raw = api.newPost(GRAMS_500, null);
+    Post cleaned = api.newPostOfSeller(raw, null, GRAMS_300);
     Buyer buyer = api.newBuyer();
-    api.putCartItem(buyer, post, ProductCode.RAW_NEST, GRAMS_FIFTY);
-    api.putCartItem(buyer, post, ProductCode.CLEANED_NEST, GRAMS_HUNDRED);
+    api.putCartItem(buyer, raw, ProductCode.RAW_NEST, GRAMS_FIFTY);
+    api.putCartItem(buyer, cleaned, ProductCode.CLEANED_NEST, GRAMS_HUNDRED);
 
     checkoutApi.checkout(buyer.token(), CHECKOUT_EMPTY_BODY)
         .andExpect(status().isCreated())
