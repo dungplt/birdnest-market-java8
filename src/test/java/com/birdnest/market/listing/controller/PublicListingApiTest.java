@@ -145,6 +145,21 @@ class PublicListingApiTest extends PostgresTestBase {
         .andExpect(jsonPath("$.items[0].id").value(newer));
   }
 
+  /** A position above the integer limit gave a 500, or the wrong posts when it wrapped around. */
+  @Test
+  void hugePageIsRejected() throws Exception {
+    long sellerId = products.userId(stockedSeller());
+    for (String path : Arrays.asList(LIST_PATH, "/api/stores/" + sellerId)) {
+      for (String page : Arrays.asList("2147483647", "214748365")) {
+        mockMvc.perform(get(path).param("page", page).param("size", "20"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath(CODE_CHECK).value("COM-001"));
+      }
+      mockMvc.perform(get(path).param("page", "107374182").param("size", "20"))
+          .andExpect(status().isOk());
+    }
+  }
+
   @Test
   void badPageIsRejected() throws Exception {
     long sellerId = products.userId(stockedSeller());

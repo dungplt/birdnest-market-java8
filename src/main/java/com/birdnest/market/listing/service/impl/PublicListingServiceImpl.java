@@ -5,7 +5,7 @@ import com.birdnest.market.account.repository.AppUserRepository;
 import com.birdnest.market.common.BusinessException;
 import com.birdnest.market.common.ErrorCode;
 import com.birdnest.market.common.PageResponse;
-import com.birdnest.market.common.ValidationLimits;
+import com.birdnest.market.common.Paging;
 import com.birdnest.market.listing.dto.PostFilter;
 import com.birdnest.market.listing.dto.PostResponse;
 import com.birdnest.market.listing.dto.PostSort;
@@ -68,7 +68,7 @@ public class PublicListingServiceImpl implements PublicListingService {
   @Override
   public PageResponse<SummaryResponse> list(PostFilter filter, Integer page, Integer size) {
     ProductCode code = codeOf(filter.getProductCode());
-    PageRequest pageable = pageOf(page, size);
+    PageRequest pageable = Paging.of(page, size);
     Page<Listing> found = listings.findAll(
         PublicPostSpecification.of(null, code, wordsOf(filter.getQuery()),
             knownProvinces(filter.getProvinceCodes()), sortOf(filter.getSort())),
@@ -90,7 +90,7 @@ public class PublicListingServiceImpl implements PublicListingService {
   public StoreResponse store(Long sellerId, String productCode, PostSort sort, Integer page,
       Integer size) {
     ProductCode code = codeOf(productCode);
-    PageRequest pageable = pageOf(page, size);
+    PageRequest pageable = Paging.of(page, size);
     AppUser seller = users.findById(sellerId)
         .filter(user -> user.isSeller() && !user.isLocked())
         .orElseThrow(() -> new BusinessException(ErrorCode.STORE_NOT_FOUND));
@@ -166,16 +166,5 @@ public class PublicListingServiceImpl implements PublicListingService {
   private static <T> PageResponse<T> toPage(Page<?> found, List<T> items) {
     return new PageResponse<>(items, found.getNumber(), found.getSize(),
         found.getTotalElements(), found.getTotalPages());
-  }
-
-  private static PageRequest pageOf(Integer page, Integer size) {
-    int pageIndex = page == null ? ValidationLimits.PAGE_DEFAULT : page;
-    int pageSize = size == null ? ValidationLimits.PAGE_SIZE_DEFAULT : size;
-    if (pageIndex < ValidationLimits.PAGE_DEFAULT || pageSize < 1
-        || pageSize > ValidationLimits.PAGE_SIZE_MAX) {
-      throw new BusinessException(ErrorCode.VALIDATION_FAILED);
-    }
-    // No sort here: PublicPostSpecification sets the order.
-    return PageRequest.of(pageIndex, pageSize);
   }
 }

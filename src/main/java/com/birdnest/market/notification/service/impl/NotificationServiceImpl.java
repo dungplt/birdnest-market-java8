@@ -1,15 +1,12 @@
 package com.birdnest.market.notification.service.impl;
 
-import com.birdnest.market.common.BusinessException;
-import com.birdnest.market.common.ErrorCode;
 import com.birdnest.market.common.PageResponse;
-import com.birdnest.market.common.ValidationLimits;
+import com.birdnest.market.common.Paging;
 import com.birdnest.market.notification.dto.NotificationResponse;
 import com.birdnest.market.notification.entity.Notification;
 import com.birdnest.market.notification.repository.NotificationRepository;
 import com.birdnest.market.notification.service.NotificationService;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -39,18 +36,7 @@ public class NotificationServiceImpl implements NotificationService {
   @Transactional(readOnly = true)
   @Override
   public PageResponse<NotificationResponse> listOwn(Long userId, Integer page, Integer size) {
-    Page<Notification> found = notifications.findOwnPage(userId, pageOf(page, size));
+    Page<Notification> found = notifications.findOwnPage(userId, Paging.of(page, size));
     return PageResponse.from(found.map(NotificationResponse::from));
-  }
-
-  /** Same rule as the order list: page from 0, size 1 to the maximum. */
-  private static PageRequest pageOf(Integer page, Integer size) {
-    int pageIndex = page == null ? ValidationLimits.PAGE_DEFAULT : page;
-    int pageSize = size == null ? ValidationLimits.PAGE_SIZE_DEFAULT : size;
-    if (pageIndex < ValidationLimits.PAGE_DEFAULT || pageSize < 1
-        || pageSize > ValidationLimits.PAGE_SIZE_MAX) {
-      throw new BusinessException(ErrorCode.VALIDATION_FAILED);
-    }
-    return PageRequest.of(pageIndex, pageSize);
   }
 }

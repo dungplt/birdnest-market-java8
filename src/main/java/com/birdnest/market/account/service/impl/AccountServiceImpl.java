@@ -12,13 +12,12 @@ import com.birdnest.market.auth.service.RefreshTokenService;
 import com.birdnest.market.common.BusinessException;
 import com.birdnest.market.common.ErrorCode;
 import com.birdnest.market.common.PageResponse;
+import com.birdnest.market.common.Paging;
 import com.birdnest.market.common.PhoneNumbers;
-import com.birdnest.market.common.ValidationLimits;
 import com.birdnest.market.order.service.SellerRevocation;
 import java.time.Clock;
 import java.time.Instant;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -137,7 +136,7 @@ public class AccountServiceImpl implements AccountService {
   @Override
   public PageResponse<ProfileResponse> listUsers(Integer page, Integer size) {
     Page<AppUser> result =
-        users.findAll(pageOf(page, size, Sort.by(Sort.Direction.ASC, "id")));
+        users.findAll(Paging.of(page, size, Sort.by(Sort.Direction.ASC, "id")));
     return PageResponse.from(result.map(ProfileResponse::from));
   }
 
@@ -209,25 +208,6 @@ public class AccountServiceImpl implements AccountService {
     user.setUpdatedAt(Instant.now(clock));
     sellerRevocation.onSellerRevoked(userId, reason);
     return ProfileResponse.from(user);
-  }
-
-  /**
-   * Builds a page request. A null value takes the default. A value outside the limits is an
-   * error.
-   *
-   * @param page the page index, or null
-   * @param size the page size, or null
-   * @param sort the sort order
-   * @return the page request
-   */
-  static PageRequest pageOf(Integer page, Integer size, Sort sort) {
-    int pageIndex = page == null ? ValidationLimits.PAGE_DEFAULT : page;
-    int pageSize = size == null ? ValidationLimits.PAGE_SIZE_DEFAULT : size;
-    if (pageIndex < ValidationLimits.PAGE_DEFAULT || pageSize < 1
-        || pageSize > ValidationLimits.PAGE_SIZE_MAX) {
-      throw new BusinessException(ErrorCode.VALIDATION_FAILED);
-    }
-    return PageRequest.of(pageIndex, pageSize, sort);
   }
 
   private ProfileResponse setLocked(Long userId, boolean locked) {
