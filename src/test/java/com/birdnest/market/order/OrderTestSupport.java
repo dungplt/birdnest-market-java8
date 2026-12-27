@@ -162,8 +162,8 @@ public class OrderTestSupport {
   }
 
   /**
-   * Makes a seller with stock and one switched-on post. The stock is 1000 g of each type on the
-   * post. A null grams text means that the post has no line of that type.
+   * Makes a seller with stock and one switched-on post. The stock is 1000 g of the type on the
+   * post. A post has one line, so exactly one of the two grams texts is not null.
    *
    * @param rawGrams the grams of the raw nest line, or null for no line
    * @param cleanedGrams the grams of the cleaned nest line, or null for no line
@@ -191,7 +191,7 @@ public class OrderTestSupport {
   }
 
   /**
-   * Makes a seller with two switched-on posts, with the same lines on each post.
+   * Makes a seller with two switched-on posts, with the same line on each post.
    *
    * @param rawGrams the grams of the raw nest line on each post, or null for no line
    * @param cleanedGrams the grams of the cleaned nest line on each post, or null for no line

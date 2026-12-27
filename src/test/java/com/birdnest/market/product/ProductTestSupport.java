@@ -87,9 +87,20 @@ public class ProductTestSupport {
    * @throws Exception when a request fails
    */
   public String newSellerToken() throws Exception {
+    return newSellerToken(BUSINESS_NAME);
+  }
+
+  /**
+   * Makes a new seller as {@link #newSellerToken()}, with its own business name.
+   *
+   * @param businessName the business name of the seller request
+   * @return the access token of the new seller
+   * @throws Exception when a request fails
+   */
+  public String newSellerToken(String businessName) throws Exception {
     String token = newUserToken();
     ObjectNode body = objectMapper.createObjectNode()
-        .put("businessName", BUSINESS_NAME)
+        .put("businessName", businessName)
         .put("note", NOTE);
     MvcResult submitted = mockMvc.perform(post(SUBMIT_PATH)
             .header(HttpHeaders.AUTHORIZATION, support.bearer(token))

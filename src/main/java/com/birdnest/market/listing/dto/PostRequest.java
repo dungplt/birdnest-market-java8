@@ -7,7 +7,10 @@ import javax.validation.constraints.NotBlank;
 import javax.validation.constraints.NotNull;
 import javax.validation.constraints.Size;
 
-/** Body of a post create or edit. An edit replaces the whole post, so all fields are sent. */
+/**
+ * Body of a post create or edit. An edit replaces the whole post, so all fields are sent. A post
+ * has one product, so {@code lines} has exactly one item.
+ */
 public class PostRequest {
 
   @NotBlank

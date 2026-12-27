@@ -31,7 +31,6 @@ class SellerListingApiTest extends PostgresTestBase {
   private static final long TOO_LOW_PRICE = 1000L;
   private static final long MISSING_ID = Long.MAX_VALUE;
   private static final String THOUSAND = "1000";
-  private static final int LINES_PER_POST = 2;
   private static final int OWN_POSTS = 2;
   private static final long GRAMS_500 = 500L;
   private static final long GRAMS_300 = 300L;
@@ -49,24 +48,20 @@ class SellerListingApiTest extends PostgresTestBase {
   }
 
   @Test
-  void sellerCreatesPostWithTwoLines() throws Exception {
+  void sellerCreatesPost() throws Exception {
     String token = listings.sellerWithLocation();
     listings.setStock(token, RAW, THOUSAND, "G").andExpect(status().isOk());
-    listings.setStock(token, CLEANED, THOUSAND, "G").andExpect(status().isOk());
 
-    listings.create(token, postBody("Nest post",
-            line(RAW, RAW_MIN_PRICE, "500", "G"),
-            line(CLEANED, CLEANED_PRICE, "200", "G")))
+    listings.create(token, postBody("Nest post", line(RAW, RAW_MIN_PRICE, "500", "G")))
         .andExpect(status().isCreated())
         .andExpect(jsonPath("$.title").value("Nest post"))
         .andExpect(jsonPath("$.description").value("Fresh"))
         .andExpect(jsonPath("$.active").value(true))
-        .andExpect(jsonPath("$.lines", hasSize(LINES_PER_POST)))
+        .andExpect(jsonPath("$.lines", hasSize(1)))
         .andExpect(jsonPath("$.lines[0].productCode").value(RAW))
         .andExpect(jsonPath("$.lines[0].pricePer100g").value(RAW_MIN_PRICE))
         .andExpect(jsonPath("$.lines[0].quantity.grams").value(GRAMS_500))
         .andExpect(jsonPath("$.lines[0].outOfStock").value(false))
-        .andExpect(jsonPath("$.lines[1].productCode").value(CLEANED))
         .andExpect(jsonPath("$.images", hasSize(0)))
         .andExpect(jsonPath("$.seller.name").value("Nest Shop"))
         .andExpect(jsonPath("$.seller.province.code").value("01"))
@@ -143,6 +138,56 @@ class SellerListingApiTest extends PostgresTestBase {
             line(RAW, RAW_MIN_PRICE, "500", "G")))
         .andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.code").value("COM-001"));
+  }
+
+  @Test
+  void createWithTwoLinesIsRefused() throws Exception {
+    String token = stockedWithBothTypes();
+
+    listings.create(token, postBody("Both",
+            line(RAW, RAW_MIN_PRICE, "500", "G"),
+            line(CLEANED, CLEANED_PRICE, "200", "G")))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("COM-001"));
+    listings.listOwn(token).andExpect(jsonPath("$.items", hasSize(0)));
+  }
+
+  @Test
+  void updateWithTwoLinesIsRefused() throws Exception {
+    String token = stockedWithBothTypes();
+    long id = listings.idOf(listings.create(token,
+        postBody("One", line(RAW, RAW_MIN_PRICE, "500", "G"))));
+
+    listings.update(token, id, postBody("Both",
+            line(RAW, RAW_MIN_PRICE, "500", "G"),
+            line(CLEANED, CLEANED_PRICE, "200", "G")))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("COM-001"));
+    listings.listOwn(token)
+        .andExpect(jsonPath("$.items[0].title").value("One"))
+        .andExpect(jsonPath("$.items[0].lines", hasSize(1)));
+  }
+
+  @Test
+  void updateCanChangeTheType() throws Exception {
+    String token = stockedWithBothTypes();
+    long id = listings.idOf(listings.create(token,
+        postBody("Change", line(RAW, RAW_MIN_PRICE, "500", "G"))));
+
+    listings.update(token, id, postBody("Change", line(CLEANED, CLEANED_PRICE, "200", "G")))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.lines", hasSize(1)))
+        .andExpect(jsonPath("$.lines[0].productCode").value(CLEANED));
+    listings.listOwn(token)
+        .andExpect(jsonPath("$.items[0].lines", hasSize(1)))
+        .andExpect(jsonPath("$.items[0].lines[0].productCode").value(CLEANED));
+  }
+
+  private String stockedWithBothTypes() throws Exception {
+    String token = listings.sellerWithLocation();
+    listings.setStock(token, RAW, THOUSAND, "G").andExpect(status().isOk());
+    listings.setStock(token, CLEANED, THOUSAND, "G").andExpect(status().isOk());
+    return token;
   }
 
   @Test

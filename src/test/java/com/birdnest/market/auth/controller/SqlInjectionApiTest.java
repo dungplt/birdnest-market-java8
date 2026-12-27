@@ -107,6 +107,11 @@ class SqlInjectionApiTest extends PostgresTestBase {
   private static final long MINIMUM_PRICE = 1800000L;
   private static final String LOCATION_PATH = "/api/seller/location";
   private static final String STORE_PATH = "/api/stores/{sellerId}";
+  private static final String LIST_PATH = "/api/listings";
+  private static final String PARAM_Q = "q";
+  private static final String PARAM_SORT = "sort";
+  private static final String PARAM_PROVINCE_CODE = "provinceCode";
+  private static final String JSON_TOTAL = "$.totalElements";
   private static final String LISTING_DETAIL_PATH = "/api/listings/{id}";
   private static final String SELLER_LISTING_PATH = "/api/seller/listings/{id}";
   private static final String SELLER_LISTING_ACTIVE_PATH = "/api/seller/listings/{id}/active";
@@ -799,6 +804,72 @@ class SqlInjectionApiTest extends PostgresTestBase {
             .header(HttpHeaders.AUTHORIZATION, support.bearer(sellerToken)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.items[0].reason").value(payload));
+    assertTablesIntact();
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+    PAYLOAD_OR_QUOTED,
+    PAYLOAD_OR_COMMENT,
+    PAYLOAD_DROP_TABLE,
+  })
+  void searchTextWithSqlInjectionIsPlainText(String payload) throws Exception {
+    String token = listings.sellerWithLocation();
+    String word = "w" + support.nextPhone() + System.nanoTime();
+    listings.create(token, postBody(word, TEST_DESCRIPTION, RAW_NEST).toString())
+        .andExpect(status().isCreated());
+
+    mockMvc.perform(get(LIST_PATH).param(PARAM_Q, word + " " + payload))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath(JSON_TOTAL).value(0));
+    listings.create(token, postBody(word + " " + payload, TEST_DESCRIPTION, RAW_NEST).toString())
+        .andExpect(status().isCreated());
+    mockMvc.perform(get(LIST_PATH).param(PARAM_Q, word + " " + payload))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath(JSON_TOTAL).value(1));
+    assertTablesIntact();
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+    PAYLOAD_OR_QUOTED,
+    PAYLOAD_OR_COMMENT,
+    PAYLOAD_DROP_TABLE,
+  })
+  void listProvinceCodeWithSqlInjectionIsInvalidLocation(String payload) throws Exception {
+    mockMvc.perform(get(LIST_PATH).param(PARAM_PROVINCE_CODE, payload))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath(JSON_CODE).value(CODE_LOC_001));
+    assertTablesIntact();
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+    PAYLOAD_OR_QUOTED,
+    PAYLOAD_OR_COMMENT,
+    PAYLOAD_DROP_TABLE,
+  })
+  void sortWithSqlInjectionIsBadRequest(String payload) throws Exception {
+    long sellerId = listings.directSeller();
+    mockMvc.perform(get(LIST_PATH).param(PARAM_SORT, payload))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath(JSON_CODE).value(CODE_COM_001));
+    mockMvc.perform(get(STORE_PATH, sellerId).param(PARAM_SORT, payload))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath(JSON_CODE).value(CODE_COM_001));
+    assertTablesIntact();
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+    PAYLOAD_OR_QUOTED,
+    PAYLOAD_OR_COMMENT,
+    PAYLOAD_DROP_TABLE,
+  })
+  void listProductCodeWithSqlInjectionIsUnknownProduct(String payload) throws Exception {
+    mockMvc.perform(get(LIST_PATH).param(PARAM_PRODUCT_CODE, payload))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath(JSON_CODE).value(CODE_PRD_001));
     assertTablesIntact();
   }
 

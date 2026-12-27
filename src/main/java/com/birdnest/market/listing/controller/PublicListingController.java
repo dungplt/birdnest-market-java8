@@ -2,10 +2,13 @@ package com.birdnest.market.listing.controller;
 
 import com.birdnest.market.common.PageResponse;
 import com.birdnest.market.common.ValidationLimits;
+import com.birdnest.market.listing.dto.PostFilter;
 import com.birdnest.market.listing.dto.PostResponse;
+import com.birdnest.market.listing.dto.PostSort;
 import com.birdnest.market.listing.dto.StoreResponse;
 import com.birdnest.market.listing.dto.SummaryResponse;
 import com.birdnest.market.listing.service.PublicListingService;
+import java.util.List;
 import javax.validation.constraints.Size;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -30,17 +33,28 @@ public class PublicListingController {
   }
 
   /**
-   * Lists the public posts, newest first.
+   * Lists the public posts. Without a sort, the newest post is first.
    *
+   * @param query the search text, or none
+   * @param productCode the product type to keep, or none for all types
+   * @param provinceCodes the seller provinces to keep, or none for all
+   * @param sort the order, or none for newest first
    * @param page the page index, from 0
    * @param size the page size
    * @return the page of summaries
    */
   @GetMapping("/api/listings")
   public PageResponse<SummaryResponse> list(
+      @RequestParam(value = "q", required = false)
+          @Size(max = ValidationLimits.SEARCH_MAX) String query,
+      @RequestParam(value = "productCode", required = false)
+          @Size(max = ValidationLimits.KEY_MAX) String productCode,
+      @RequestParam(value = "provinceCode", required = false) List<String> provinceCodes,
+      @RequestParam(value = "sort", required = false) PostSort sort,
       @RequestParam(value = "page", required = false) Integer page,
       @RequestParam(value = "size", required = false) Integer size) {
-    return publicListingService.list(page, size);
+    return publicListingService.list(
+        new PostFilter(query, productCode, provinceCodes, sort), page, size);
   }
 
   /**
@@ -59,6 +73,7 @@ public class PublicListingController {
    *
    * @param sellerId the seller ID in the path
    * @param productCode the product type to keep, or none for all types
+   * @param sort the order, or none for newest first
    * @param page the page index, from 0
    * @param size the page size
    * @return the store
@@ -67,8 +82,9 @@ public class PublicListingController {
   public StoreResponse store(@PathVariable("sellerId") Long sellerId,
       @RequestParam(value = "productCode", required = false)
           @Size(max = ValidationLimits.KEY_MAX) String productCode,
+      @RequestParam(value = "sort", required = false) PostSort sort,
       @RequestParam(value = "page", required = false) Integer page,
       @RequestParam(value = "size", required = false) Integer size) {
-    return publicListingService.store(sellerId, productCode, page, size);
+    return publicListingService.store(sellerId, productCode, sort, page, size);
   }
 }

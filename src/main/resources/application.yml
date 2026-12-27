@@ -12,6 +12,9 @@ spring:
       ddl-auto: validate
     properties:
       hibernate:
+        # Criteria queries (the public post search) send each value as a bound parameter.
+        criteria:
+          literal_handling_mode: bind
         jdbc:
           time_zone: UTC
 app:

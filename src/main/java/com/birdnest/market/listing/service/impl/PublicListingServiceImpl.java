@@ -6,7 +6,9 @@ import com.birdnest.market.common.BusinessException;
 import com.birdnest.market.common.ErrorCode;
 import com.birdnest.market.common.PageResponse;
 import com.birdnest.market.common.ValidationLimits;
+import com.birdnest.market.listing.dto.PostFilter;
 import com.birdnest.market.listing.dto.PostResponse;
+import com.birdnest.market.listing.dto.PostSort;
 import com.birdnest.market.listing.dto.SellerResponse;
 import com.birdnest.market.listing.dto.StoreResponse;
 import com.birdnest.market.listing.dto.StoreSellerResponse;
@@ -14,16 +16,20 @@ import com.birdnest.market.listing.dto.SummaryResponse;
 import com.birdnest.market.listing.entity.Listing;
 import com.birdnest.market.listing.entity.ListingLine;
 import com.birdnest.market.listing.repository.ListingRepository;
+import com.birdnest.market.listing.repository.PublicPostSpecification;
 import com.birdnest.market.listing.service.ListingViews;
 import com.birdnest.market.listing.service.PublicListingService;
+import com.birdnest.market.location.entity.Province;
+import com.birdnest.market.location.repository.ProvinceRepository;
 import com.birdnest.market.product.entity.ProductCode;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,9 +40,13 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class PublicListingServiceImpl implements PublicListingService {
 
+  /** White space and control characters split a search text into words. */
+  private static final Pattern WORD_BREAK = Pattern.compile("[\\p{IsWhite_Space}\\p{Cc}]+");
+
   private final ListingRepository listings;
   private final AppUserRepository users;
   private final ListingViews views;
+  private final ProvinceRepository provinces;
 
   /**
    * Creates the service.
@@ -44,18 +54,25 @@ public class PublicListingServiceImpl implements PublicListingService {
    * @param listings data access for posts, and the batch queries of the lists
    * @param users data access for users, to read the sellers
    * @param views builds the seller blocks, with the batch loading of the names and locations
+   * @param provinces data access for provinces, to check the province filter
    */
   public PublicListingServiceImpl(ListingRepository listings, AppUserRepository users,
-      ListingViews views) {
+      ListingViews views, ProvinceRepository provinces) {
     this.listings = listings;
     this.users = users;
     this.views = views;
+    this.provinces = provinces;
   }
 
   @Transactional(readOnly = true)
   @Override
-  public PageResponse<SummaryResponse> list(Integer page, Integer size) {
-    Page<Listing> found = listings.findPublic(pageOf(page, size));
+  public PageResponse<SummaryResponse> list(PostFilter filter, Integer page, Integer size) {
+    ProductCode code = codeOf(filter.getProductCode());
+    PageRequest pageable = pageOf(page, size);
+    Page<Listing> found = listings.findAll(
+        PublicPostSpecification.of(null, code, wordsOf(filter.getQuery()),
+            knownProvinces(filter.getProvinceCodes()), sortOf(filter.getSort())),
+        pageable);
     return toPage(found, summaries(found.getContent()));
   }
 
@@ -70,18 +87,52 @@ public class PublicListingServiceImpl implements PublicListingService {
 
   @Transactional(readOnly = true)
   @Override
-  public StoreResponse store(Long sellerId, String productCode, Integer page, Integer size) {
-    ProductCode code = productCode == null ? null : ProductCode.parse(productCode);
+  public StoreResponse store(Long sellerId, String productCode, PostSort sort, Integer page,
+      Integer size) {
+    ProductCode code = codeOf(productCode);
     PageRequest pageable = pageOf(page, size);
     AppUser seller = users.findById(sellerId)
         .filter(user -> user.isSeller() && !user.isLocked())
         .orElseThrow(() -> new BusinessException(ErrorCode.STORE_NOT_FOUND));
-    Page<Listing> found = code == null
-        ? listings.findBySellerIdAndActiveTrue(sellerId, pageable)
-        : listings.findBySellerIdAndLineType(sellerId, code, pageable);
+    Page<Listing> found = listings.findAll(
+        PublicPostSpecification.of(sellerId, code, Collections.emptyList(),
+            Collections.emptyList(), sortOf(sort)),
+        pageable);
     StoreSellerResponse storeSeller = new StoreSellerResponse(views.seller(seller),
         seller.getCreatedAt(), listings.countBySellerIdAndActiveTrue(sellerId));
     return new StoreResponse(storeSeller, toPage(found, summaries(found.getContent())));
+  }
+
+  private static ProductCode codeOf(String text) {
+    return text == null ? null : ProductCode.parse(text);
+  }
+
+  private static PostSort sortOf(PostSort sort) {
+    return sort == null ? PostSort.NEWEST : sort;
+  }
+
+  private static List<String> wordsOf(String query) {
+    if (query == null) {
+      return Collections.emptyList();
+    }
+    return WORD_BREAK.splitAsStream(query)
+        .filter(word -> !word.isEmpty())
+        .collect(Collectors.toList());
+  }
+
+  private List<String> knownProvinces(List<String> codes) {
+    if (codes == null || codes.isEmpty()) {
+      return Collections.emptyList();
+    }
+    // Compares in Java: a text with a NUL character must not reach the database.
+    Set<String> known = provinces.findAll().stream()
+        .map(Province::getCode)
+        .collect(Collectors.toSet());
+    if (!known.containsAll(codes)) {
+      throw new BusinessException(ErrorCode.LOCATION_INVALID);
+    }
+    // A repeated code must not make the query longer.
+    return codes.stream().distinct().collect(Collectors.toList());
   }
 
   /**
@@ -124,7 +175,7 @@ public class PublicListingServiceImpl implements PublicListingService {
         || pageSize > ValidationLimits.PAGE_SIZE_MAX) {
       throw new BusinessException(ErrorCode.VALIDATION_FAILED);
     }
-    return PageRequest.of(pageIndex, pageSize,
-        Sort.by(Sort.Direction.DESC, "createdAt", "id"));
+    // No sort here: PublicPostSpecification sets the order.
+    return PageRequest.of(pageIndex, pageSize);
   }
 }
