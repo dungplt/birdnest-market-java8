@@ -12,6 +12,7 @@ import com.birdnest.market.account.service.SellerRequestService;
 import com.birdnest.market.common.BusinessException;
 import com.birdnest.market.common.ErrorCode;
 import com.birdnest.market.common.PageResponse;
+import com.birdnest.market.common.Paging;
 import java.time.Clock;
 import java.time.Instant;
 import org.springframework.data.domain.Page;
@@ -94,7 +95,7 @@ public class SellerRequestServiceImpl implements SellerRequestService {
   @Override
   public PageResponse<SellerRequestResponse> list(String status, Integer page, Integer size) {
     Page<SellerRequest> result = requests.findByStatus(parseStatus(status),
-        AccountServiceImpl.pageOf(page, size, Sort.by(Sort.Direction.ASC, "createdAt")));
+        Paging.of(page, size, Sort.by(Sort.Direction.ASC, "createdAt")));
     return PageResponse.from(result.map(SellerRequestResponse::from));
   }
 

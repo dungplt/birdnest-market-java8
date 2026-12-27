@@ -5,6 +5,7 @@ import com.birdnest.market.account.repository.AppUserRepository;
 import com.birdnest.market.common.BusinessException;
 import com.birdnest.market.common.ErrorCode;
 import com.birdnest.market.common.PageResponse;
+import com.birdnest.market.common.Paging;
 import com.birdnest.market.common.Quantities;
 import com.birdnest.market.common.ValidationLimits;
 import com.birdnest.market.listing.dto.LineRequest;
@@ -36,7 +37,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -94,7 +94,8 @@ public class SellerListingServiceImpl implements SellerListingService {
   @Override
   public PageResponse<PostResponse> listOwn(Long sellerId, Integer page, Integer size) {
     SellerResponse block = sellerBlock(sellerId);
-    Page<Listing> result = listings.findBySellerId(sellerId, pageOf(page, size));
+    Page<Listing> result = listings.findBySellerId(sellerId,
+        Paging.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt", "id")));
     return PageResponse.from(result.map(post -> PostResponse.from(post, block)));
   }
 
@@ -283,16 +284,5 @@ public class SellerListingServiceImpl implements SellerListingService {
 
   private static String descriptionOf(PostRequest request) {
     return request.getDescription() == null ? "" : request.getDescription();
-  }
-
-  private static PageRequest pageOf(Integer page, Integer size) {
-    int pageIndex = page == null ? ValidationLimits.PAGE_DEFAULT : page;
-    int pageSize = size == null ? ValidationLimits.PAGE_SIZE_DEFAULT : size;
-    if (pageIndex < ValidationLimits.PAGE_DEFAULT || pageSize < 1
-        || pageSize > ValidationLimits.PAGE_SIZE_MAX) {
-      throw new BusinessException(ErrorCode.VALIDATION_FAILED);
-    }
-    return PageRequest.of(pageIndex, pageSize,
-        Sort.by(Sort.Direction.DESC, "createdAt", "id"));
   }
 }

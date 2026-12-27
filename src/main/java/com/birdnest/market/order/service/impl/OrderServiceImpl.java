@@ -6,6 +6,7 @@ import com.birdnest.market.common.BusinessException;
 import com.birdnest.market.common.ErrorCode;
 import com.birdnest.market.common.Money;
 import com.birdnest.market.common.PageResponse;
+import com.birdnest.market.common.Paging;
 import com.birdnest.market.common.PhoneNumbers;
 import com.birdnest.market.common.Quantities;
 import com.birdnest.market.common.ValidationLimits;
@@ -36,7 +37,6 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -192,7 +192,7 @@ public class OrderServiceImpl implements OrderService {
   @Override
   public PageResponse<OrderResponse> listOwn(Long buyerId, OrderStatus status, Integer page,
       Integer size) {
-    Page<CustomerOrder> found = orders.findBuyerPage(buyerId, status, pageOf(page, size));
+    Page<CustomerOrder> found = orders.findBuyerPage(buyerId, status, Paging.of(page, size));
     return new PageResponse<>(views.views(found.getContent()), found.getNumber(),
         found.getSize(), found.getTotalElements(), found.getTotalPages());
   }
@@ -247,16 +247,5 @@ public class OrderServiceImpl implements OrderService {
   private static Map<ProductCode, ListingLine> linesByCode(Listing post) {
     return post.getLines().stream()
         .collect(Collectors.toMap(ListingLine::getProductCode, line -> line));
-  }
-
-  private static PageRequest pageOf(Integer page, Integer size) {
-    int pageIndex = page == null ? ValidationLimits.PAGE_DEFAULT : page;
-    int pageSize = size == null ? ValidationLimits.PAGE_SIZE_DEFAULT : size;
-    if (pageIndex < ValidationLimits.PAGE_DEFAULT || pageSize < 1
-        || pageSize > ValidationLimits.PAGE_SIZE_MAX) {
-      throw new BusinessException(ErrorCode.VALIDATION_FAILED);
-    }
-    // The repository query already orders the page: newest first.
-    return PageRequest.of(pageIndex, pageSize);
   }
 }
