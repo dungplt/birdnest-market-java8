@@ -72,5 +72,8 @@ public final class ValidationLimits {
   /** Maximum length of a trip link of a shipped order. */
   public static final int TRIP_LINK_MAX = 500;
 
+  /** Maximum number of photos of one post. */
+  public static final int LISTING_PHOTOS_MAX = 5;
+
   private ValidationLimits() {}
 }

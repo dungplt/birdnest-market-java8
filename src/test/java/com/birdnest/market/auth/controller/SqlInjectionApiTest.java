@@ -873,6 +873,31 @@ class SqlInjectionApiTest extends PostgresTestBase {
     assertTablesIntact();
   }
 
+  @ParameterizedTest
+  @ValueSource(strings = {
+    PAYLOAD_OR_QUOTED,
+    PAYLOAD_OR_COMMENT,
+    PAYLOAD_DROP_TABLE,
+  })
+  void listingPhotoLinkWithSqlInjectionIsRejected(String payload) throws Exception {
+    String token = listings.sellerWithLocation();
+    long sellerId = products.userId(token);
+
+    // The payload alone, and the payload after a link that is valid.
+    for (String link : new String[] {payload, ListingTestSupport.photoLink(sellerId) + payload}) {
+      ObjectNode body = postBody(TEST_TITLE, TEST_DESCRIPTION, RAW_NEST);
+      body.putArray("images").add(link);
+      listings.create(token, body.toString())
+          .andExpect(status().isBadRequest())
+          .andExpect(jsonPath(JSON_CODE).value("LST-006"));
+    }
+
+    Long count = jdbcTemplate.queryForObject(
+        COUNT_LISTINGS_OF_SELLER_SQL, Long.class, sellerId);
+    assertEquals(0L, count.longValue());
+    assertTablesIntact();
+  }
+
   /**
    * Builds a JSON body with one text field. The payloads have no double quote, so no escape is
    * needed.

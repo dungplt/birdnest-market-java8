@@ -16,6 +16,7 @@ import com.birdnest.market.listing.entity.Listing;
 import com.birdnest.market.listing.entity.ListingLine;
 import com.birdnest.market.listing.repository.ListingRepository;
 import com.birdnest.market.listing.service.ListingViews;
+import com.birdnest.market.listing.service.PhotoService;
 import com.birdnest.market.listing.service.SellerListingService;
 import com.birdnest.market.product.entity.Product;
 import com.birdnest.market.product.entity.ProductCode;
@@ -56,6 +57,7 @@ public class SellerListingServiceImpl implements SellerListingService {
   private final StockCommitments commitments;
   private final ListingViews views;
   private final Clock clock;
+  private final PhotoService photos;
 
   /**
    * Creates the service.
@@ -68,10 +70,11 @@ public class SellerListingServiceImpl implements SellerListingService {
    * @param commitments grams on the switched-on posts of a seller
    * @param views builds the seller block of a post
    * @param clock the clock for all times
+   * @param photos checks the photo links
    */
   public SellerListingServiceImpl(ListingRepository listings, AppUserRepository users,
       SellerStockRepository stocks, SellerPriceRepository prices, ProductRepository products,
-      StockCommitments commitments, ListingViews views, Clock clock) {
+      StockCommitments commitments, ListingViews views, Clock clock, PhotoService photos) {
     this.listings = listings;
     this.users = users;
     this.stocks = stocks;
@@ -80,6 +83,7 @@ public class SellerListingServiceImpl implements SellerListingService {
     this.commitments = commitments;
     this.views = views;
     this.clock = clock;
+    this.photos = photos;
   }
 
   /**
@@ -104,7 +108,7 @@ public class SellerListingServiceImpl implements SellerListingService {
    * stock of each type.
    *
    * @param sellerId the seller ID
-   * @param request the title, description, and lines
+   * @param request the title, description, lines, and photos
    * @return the post after the change
    */
   @Transactional
@@ -115,6 +119,9 @@ public class SellerListingServiceImpl implements SellerListingService {
     }
     List<ListingLine> planned = plan(sellerId, request.getLines(), Collections.emptyMap());
     checkStock(sellerId, planned, Collections.emptyMap());
+    if (request.getImages() != null) {
+      photos.checkLinks(sellerId, request.getImages(), Collections.emptyList());
+    }
     Instant now = Instant.now(clock);
     Listing post = new Listing();
     post.setSellerId(sellerId);
@@ -124,6 +131,7 @@ public class SellerListingServiceImpl implements SellerListingService {
     post.setCreatedAt(now);
     post.setUpdatedAt(now);
     replaceLines(post, planned);
+    replacePhotos(post, request.getImages());
     listings.save(post);
     return PostResponse.from(post, sellerBlock(sellerId));
   }
@@ -134,7 +142,7 @@ public class SellerListingServiceImpl implements SellerListingService {
    *
    * @param sellerId the seller ID
    * @param listingId the post ID
-   * @param request the new title, description, and lines
+   * @param request the new title, description, lines, and photos
    * @return the post after the change
    */
   @Transactional
@@ -147,10 +155,14 @@ public class SellerListingServiceImpl implements SellerListingService {
     if (post.isActive()) {
       checkStock(sellerId, planned, current);
     }
+    if (request.getImages() != null) {
+      photos.checkLinks(sellerId, request.getImages(), post.getPhotos());
+    }
     post.setTitle(request.getTitle());
     post.setDescription(descriptionOf(request));
     post.setUpdatedAt(Instant.now(clock));
     replaceLines(post, planned);
+    replacePhotos(post, request.getImages());
     return PostResponse.from(post, sellerBlock(sellerId));
   }
 
@@ -257,6 +269,14 @@ public class SellerListingServiceImpl implements SellerListingService {
         row.setPricePer100g(line.getPricePer100g());
         row.setGrams(line.getGrams());
       }
+    }
+  }
+
+  /** Sets the photos of a post. Null keeps them. */
+  private static void replacePhotos(Listing post, List<String> images) {
+    if (images != null) {
+      post.getPhotos().clear();
+      post.getPhotos().addAll(images);
     }
   }
 

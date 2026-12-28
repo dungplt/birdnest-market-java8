@@ -22,6 +22,7 @@ import com.birdnest.market.listing.service.PublicListingService;
 import com.birdnest.market.location.entity.Province;
 import com.birdnest.market.location.repository.ProvinceRepository;
 import com.birdnest.market.product.entity.ProductCode;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -160,7 +161,7 @@ public class PublicListingServiceImpl implements PublicListingService {
     long priceTo = lines.stream().mapToLong(ListingLine::getPricePer100g).max().orElse(0L);
     boolean outOfStock = lines.stream().allMatch(line -> line.getGrams() == 0L);
     return new SummaryResponse(post.getId(), post.getTitle(), priceFrom, priceTo, outOfStock,
-        seller);
+        new ArrayList<>(post.getPhotos()), seller);
   }
 
   private static <T> PageResponse<T> toPage(Page<?> found, List<T> items) {

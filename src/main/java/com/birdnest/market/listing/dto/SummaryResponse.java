@@ -1,6 +1,5 @@
 package com.birdnest.market.listing.dto;
 
-import java.util.Collections;
 import java.util.List;
 
 /** A post in a list, with its lowest and highest price, its stock state, and its seller. */
@@ -22,16 +21,17 @@ public class SummaryResponse {
    * @param priceFrom the lowest price per 100 g of the lines, in whole VND
    * @param priceTo the highest price per 100 g of the lines, in whole VND
    * @param outOfStock true when all lines have 0 g
+   * @param images the photo links in order
    * @param seller the seller block
    */
   public SummaryResponse(long id, String title, long priceFrom, long priceTo, boolean outOfStock,
-      SellerResponse seller) {
+      List<String> images, SellerResponse seller) {
     this.id = id;
     this.title = title;
     this.priceFrom = priceFrom;
     this.priceTo = priceTo;
     this.outOfStock = outOfStock;
-    this.images = Collections.emptyList();
+    this.images = images;
     this.seller = seller;
   }
 
