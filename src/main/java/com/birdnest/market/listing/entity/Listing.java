@@ -1,16 +1,22 @@
 package com.birdnest.market.listing.entity;
 
+import com.birdnest.market.common.ValidationLimits;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import javax.persistence.CascadeType;
+import javax.persistence.CollectionTable;
 import javax.persistence.Column;
+import javax.persistence.ElementCollection;
 import javax.persistence.Entity;
 import javax.persistence.GeneratedValue;
 import javax.persistence.GenerationType;
 import javax.persistence.Id;
+import javax.persistence.JoinColumn;
 import javax.persistence.OneToMany;
+import javax.persistence.OrderColumn;
 import javax.persistence.Table;
+import org.hibernate.annotations.BatchSize;
 
 /** A post in a seller's store. Maps table {@code listing}. */
 @Entity
@@ -41,6 +47,13 @@ public class Listing {
 
   @OneToMany(mappedBy = "listing", cascade = CascadeType.ALL, orphanRemoval = true)
   private List<ListingLine> lines = new ArrayList<>();
+
+  @ElementCollection
+  @CollectionTable(name = "listing_photo", joinColumns = @JoinColumn(name = "listing_id"))
+  @OrderColumn(name = "position")
+  @Column(name = "url")
+  @BatchSize(size = ValidationLimits.PAGE_SIZE_MAX)
+  private List<String> photos = new ArrayList<>();
 
   /** Creates an empty entity for JPA and for new posts. */
   public Listing() {}
@@ -99,5 +112,9 @@ public class Listing {
 
   public List<ListingLine> getLines() {
     return lines;
+  }
+
+  public List<String> getPhotos() {
+    return photos;
   }
 }

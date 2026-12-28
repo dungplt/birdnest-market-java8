@@ -1,12 +1,16 @@
 package com.birdnest.market.listing.controller;
 
 import static com.birdnest.market.listing.ListingTestSupport.line;
+import static com.birdnest.market.listing.ListingTestSupport.photoLink;
 import static com.birdnest.market.listing.ListingTestSupport.postBody;
+import static com.birdnest.market.listing.ListingTestSupport.withImages;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.http.HttpHeaders.AUTHORIZATION;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -37,6 +41,9 @@ import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import javax.persistence.EntityManagerFactory;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -87,6 +94,7 @@ class PublicListingApiTest extends PostgresTestBase {
   private static final long PRICE_2 = 2000000L;
   private static final long PRICE_3 = 2100000L;
   private static final long PRICE_4 = 2200000L;
+  private static final int PHOTO_POSTS = 3;
 
   private final MockMvc mockMvc;
   private final ListingTestSupport listings;
@@ -97,12 +105,14 @@ class PublicListingApiTest extends PostgresTestBase {
   private final SellerRequestRepository sellerRequests;
   private final CommuneRepository communes;
   private final LocationService locations;
+  private final EntityManagerFactory entityManagerFactory;
 
   @Autowired
   PublicListingApiTest(MockMvc mockMvc, ListingTestSupport listings, ProductTestSupport products,
       ApiTestSupport support, AppUserRepository users, MutableClock clock,
       SellerRequestRepository sellerRequests, CommuneRepository communes,
-      LocationService locations) {
+      LocationService locations, EntityManagerFactory entityManagerFactory) {
+    this.entityManagerFactory = entityManagerFactory;
     this.mockMvc = mockMvc;
     this.listings = listings;
     this.products = products;
@@ -658,5 +668,63 @@ class PublicListingApiTest extends PostgresTestBase {
   /** Creates a switched-on post and returns its ID. */
   private long postOf(String token, String title, String lineBody) throws Exception {
     return listings.idOf(listings.create(token, postBody(title, lineBody)));
+  }
+
+  @Test
+  void listDetailAndStoreShowPhotosInOrder() throws Exception {
+    String token = stockedSeller();
+    long sellerId = products.userId(token);
+    String first = photoLink(sellerId);
+    String second = photoLink(sellerId);
+    long postId = photoPost(token, second, first);
+    String inList = "$.items[?(@.id == " + postId + ")].images[";
+
+    mockMvc.perform(get(DETAIL_PATH, postId))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.images", contains(second, first)));
+    mockMvc.perform(get(LIST_PATH).param("size", ALL_ON_ONE_PAGE))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath(inList + "0]", contains(second)))
+        .andExpect(jsonPath(inList + "1]", contains(first)));
+    mockMvc.perform(get(STORE_PATH, sellerId))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.listings.items[0].images", contains(second, first)));
+  }
+
+  @Test
+  void photosOfPageNeedFixedNumberOfQueries() throws Exception {
+    String token = stockedSeller();
+    long sellerId = products.userId(token);
+    for (int i = 0; i < PHOTO_POSTS; i++) {
+      photoPost(token, photoLink(sellerId), photoLink(sellerId));
+    }
+    Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+    statistics.setStatisticsEnabled(true);
+    try {
+      // Both pages are full, so both run the count query.
+      long two = queriesOfStorePage(statistics, sellerId, TWO_ITEMS);
+      long three = queriesOfStorePage(statistics, sellerId, PHOTO_POSTS);
+
+      assertTrue(two > 0);
+      assertEquals(two, three);
+    } finally {
+      statistics.setStatisticsEnabled(false);
+    }
+  }
+
+  private long queriesOfStorePage(Statistics statistics, long sellerId, int size)
+      throws Exception {
+    statistics.clear();
+    mockMvc.perform(get(STORE_PATH, sellerId).param("size", String.valueOf(size)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.listings.items", hasSize(size)))
+        .andExpect(jsonPath("$.listings.items[" + (size - 1) + "].images", hasSize(TWO_ITEMS)));
+    return statistics.getPrepareStatementCount();
+  }
+
+  private long photoPost(String token, String... links) throws Exception {
+    return listings.idOf(listings.create(token,
+        withImages(postBody("Photos", line(RAW, RAW_PRICE, HUNDRED, "G")), links))
+        .andExpect(status().isCreated()));
   }
 }

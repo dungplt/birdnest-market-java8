@@ -84,7 +84,8 @@ Run each command in the repo folder.
    mvn -q package
    ```
 
-4. Start the app with the `dev` profile. The command stays in the foreground:
+4. Start the app with the `dev` profile. It reads the database values from `../.env` (see section 2
+   of the main README). The command stays in the foreground:
 
    ```bash
    scripts/run.sh dev

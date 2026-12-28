@@ -44,7 +44,28 @@ Build the jar. This also runs Checkstyle and all tests, so Docker must be runnin
 mvn -q package
 ```
 
-Start the app with the `dev` profile:
+Create a file named `.env` in the folder above this repo (`../.env`). It holds your local values and
+is not in Git. The app needs these three lines:
+
+```properties
+DB_URL=jdbc:postgresql://localhost:5432/birdnest
+DB_USERNAME=birdnest
+DB_PASSWORD=birdnest
+```
+
+Photo upload needs three more lines, with the values from the API Keys page of Cloudinary. Without
+them the app starts, but `POST /api/seller/photo-uploads` answers 503 `LST-007`:
+
+```properties
+CLOUDINARY_CLOUD_NAME=<your cloud name>
+CLOUDINARY_API_KEY=<your API key>
+CLOUDINARY_API_SECRET=<your API secret>
+```
+
+In the Upload Presets page of Cloudinary, keep no unsigned preset, or set each one to disallow a
+public ID. An unsigned preset lets anybody upload without our signature.
+
+Start the app with the `dev` profile, from the repo folder:
 
 ```bash
 scripts/run.sh dev
@@ -70,7 +91,7 @@ docker compose down
 | | `dev` | `prod` |
 | --- | --- | --- |
 | When | Local work. The default when no profile is set. | A server. |
-| Database | `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`. Each has a local default (`birdnest` database, user and password on `localhost:5432`). | The same variables, with no default. The app does not start without them. |
+| Database | `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, from `../.env` or from environment variables. The app does not start without them. | The same names, from environment variables only. The app does not start without them. |
 | Health details | Shown (`db` status and more) | Hidden. Only `status` is shown. |
 | Log level of `com.birdnest.market` | `DEBUG` | `INFO` |
 
@@ -84,7 +105,7 @@ scripts/run.sh prod
 ```
 
 On a server, always start the app with `scripts/run.sh prod`. A plain `java -jar` starts the
-`dev` profile, with the local default password and `DEBUG` logs.
+`dev` profile, with the local default JWT secret and admin password, and `DEBUG` logs.
 
 ## 4. JVM settings
 
@@ -138,8 +159,9 @@ mvn -q test
 
 ## 6. Configuration
 
-Each setting has an environment variable or a property. `dev` has a default for each secret. `prod`
-has none for `JWT_SECRET`, so the app does not start without it.
+Each setting has an environment variable or a property. `dev` has a default for the JWT key and the
+first admin. The database and Cloudinary values have no default in any profile. `prod` has none for
+`JWT_SECRET` too, so the app does not start without it.
 
 | Setting | Variable or property | `dev` default | `prod` |
 | --- | --- | --- | --- |
@@ -151,6 +173,7 @@ has none for `JWT_SECRET`, so the app does not start without it.
 | Reset code life | `app.reset-code.ttl` | `PT10M` | Same |
 | Reset code wrong tries | `app.reset-code.max-attempts` | `5` | Same |
 | BCrypt strength | `app.security.bcrypt-strength` | `10` | Same |
+| Photo storage (Cloudinary) | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | None. Without them photo upload is not available. | Same |
 
 - The seed runs at start. It creates the admin only when no `ADMIN` user exists.
 - In `dev`, the reset code is written to the app log (`Reset code for <phone> is <code>`). In
@@ -208,4 +231,5 @@ Errors have the form `{"code":"...","message":"...","details":[...]}`. The codes
 | `invalid target release: 1.8` or Java 11 in `mvn -v` | `JAVA_HOME` points to the system JDK 11. | `export JAVA_HOME=$HOME/.jdks/jdk8u514-b01` |
 | `JAVA_HOME is not set` from `scripts/run.sh` | `JAVA_HOME` is empty in this shell. | Export it, as in section 2. |
 | `No jar found in target/` | The jar is not built. | `mvn -q package` |
-| `prod` stops with `Failed to configure a DataSource` | A `DB_*` variable is missing. | Export `DB_URL`, `DB_USERNAME` and `DB_PASSWORD`. |
+| `URL must start with 'jdbc'` | `DB_URL` is missing. | `dev`: add the three `DB_*` lines to the local settings file, as in section 2. `prod`: export the three `DB_*` variables. |
+| Photo upload answers 503 `LST-007` | A `CLOUDINARY_*` value is missing. | Add the three `CLOUDINARY_*` lines, as in section 2, and start the app again. |

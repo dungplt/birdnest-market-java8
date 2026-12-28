@@ -16,6 +16,7 @@ import com.birdnest.market.product.ProductTestSupport;
 import com.birdnest.market.product.dto.StockRequest;
 import java.math.BigDecimal;
 import java.util.Arrays;
+import java.util.UUID;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
@@ -277,5 +278,28 @@ public class ListingTestSupport {
     request.setAmount(new BigDecimal(amount));
     request.setUnit(unit);
     return request;
+  }
+
+  /**
+   * Builds a new photo link of a seller, in the made-up cloud of the tests.
+   *
+   * @param sellerId the seller ID
+   * @return the link
+   */
+  public static String photoLink(long sellerId) {
+    return "https://res.cloudinary.com/demo-cloud/image/upload/v1/listing-photos/" + sellerId
+        + "/" + UUID.randomUUID() + ".jpg";
+  }
+
+  /**
+   * Adds the images field to a post body.
+   *
+   * @param body the post body, see {@link #postBody(String, String...)}
+   * @param links the photo links in order
+   * @return the JSON body
+   */
+  public static String withImages(String body, String... links) {
+    String list = links.length == 0 ? "" : "\"" + String.join("\",\"", links) + "\"";
+    return body.substring(0, body.length() - 1) + ",\"images\":[" + list + "]}";
   }
 }

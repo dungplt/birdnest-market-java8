@@ -3,7 +3,7 @@ package com.birdnest.market.listing.dto;
 import com.birdnest.market.listing.entity.Listing;
 import com.birdnest.market.listing.entity.ListingLine;
 import java.time.Instant;
-import java.util.Collections;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -34,16 +34,17 @@ public class PostResponse {
     this.description = listing.getDescription();
     this.active = listing.isActive();
     this.lines = lines;
-    this.images = Collections.emptyList();
+    // A copy: the lazy list cannot be read after the transaction.
+    this.images = new ArrayList<>(listing.getPhotos());
     this.seller = seller;
     this.createdAt = listing.getCreatedAt();
     this.updatedAt = listing.getUpdatedAt();
   }
 
   /**
-   * Converts a post to the response format. The images are empty until photo upload exists.
+   * Converts a post to the response format.
    *
-   * @param listing the post, with its lines
+   * @param listing the post, with its lines, inside its transaction
    * @param seller the seller block
    * @return the response
    */

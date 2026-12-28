@@ -50,6 +50,15 @@ class ErrorCodeTest {
   }
 
   @Test
+  void photoCodesHaveTheCodeAndStatusOfTheApi() {
+    assertEquals("LST-006", ErrorCode.PHOTO_LINK_INVALID.getCode());
+    assertEquals(HttpStatus.BAD_REQUEST, ErrorCode.PHOTO_LINK_INVALID.getStatus());
+    assertEquals("LST-007", ErrorCode.PHOTO_UPLOAD_NOT_AVAILABLE.getCode());
+    assertEquals(HttpStatus.SERVICE_UNAVAILABLE,
+        ErrorCode.PHOTO_UPLOAD_NOT_AVAILABLE.getStatus());
+  }
+
+  @Test
   void messagesAreNotBlank() {
     for (ErrorCode error : ErrorCode.values()) {
       assertTrue(error.getMessage() != null && !error.getMessage().trim().isEmpty(),

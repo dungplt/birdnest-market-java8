@@ -103,6 +103,13 @@ public enum ErrorCode {
   /** Store not found. */
   STORE_NOT_FOUND("LST-005", HttpStatus.NOT_FOUND, "Store not found."),
 
+  /** Photo link is not valid. */
+  PHOTO_LINK_INVALID("LST-006", HttpStatus.BAD_REQUEST, "Photo link is not valid."),
+
+  /** Photo upload is not available. */
+  PHOTO_UPLOAD_NOT_AVAILABLE("LST-007", HttpStatus.SERVICE_UNAVAILABLE,
+      "Photo upload is not available."),
+
   /** Province or commune is not valid. */
   LOCATION_INVALID("LOC-001", HttpStatus.BAD_REQUEST, "Province or commune is not valid."),
 
