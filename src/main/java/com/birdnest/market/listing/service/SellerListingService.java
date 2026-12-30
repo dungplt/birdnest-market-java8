@@ -23,18 +23,19 @@ public interface SellerListingService {
    * the free stock.
    *
    * @param sellerId the seller ID
-   * @param request the title, description, and lines
+   * @param request the title, description, lines, photos, and common tags
    * @return the post after the change
    */
   PostResponse create(Long sellerId, PostRequest request);
 
   /**
    * Replaces the title, description, and lines of an own post. A switched-on post must still fit
-   * in the free stock.
+   * in the free stock. Without photos or tags in the request, the post keeps them. Special tags and
+   * the priority never change here.
    *
    * @param sellerId the seller ID
    * @param listingId the post ID
-   * @param request the new title, description, and lines
+   * @param request the new title, description, lines, photos, and common tags
    * @return the post after the change
    */
   PostResponse update(Long sellerId, Long listingId, PostRequest request);

@@ -53,6 +53,7 @@ public class SecurityConfig {
     "/api/listings/*",
     "/api/stores/*",
     "/api/locations/**",
+    "/api/tags",
   };
   private static final String HEALTH_PATH = "/actuator/health";
   private static final String ADMIN_PATHS = "/api/admin/**";

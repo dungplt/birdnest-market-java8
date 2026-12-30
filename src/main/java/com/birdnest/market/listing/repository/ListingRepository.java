@@ -17,9 +17,12 @@ import org.springframework.data.repository.query.Param;
 public interface ListingRepository
     extends JpaRepository<Listing, Long>, JpaSpecificationExecutor<Listing> {
 
-  /** The rule of a public post, as a JPQL condition on the alias {@code l}. */
-  String PUBLIC_CONDITION = "l.active = true and exists (select u.id from AppUser u "
+  /** The rule that the seller of a post can sell, as a JPQL condition on the alias {@code l}. */
+  String SELLER_CONDITION = "exists (select u.id from AppUser u "
       + "where u.id = l.sellerId and u.seller = true and u.locked = false)";
+
+  /** The rule of a public post, as a JPQL condition on the alias {@code l}. */
+  String PUBLIC_CONDITION = "l.active = true and " + SELLER_CONDITION;
 
   /**
    * Finds the seller of a post without loading the post. The order flow uses it to lock the seller
@@ -57,6 +60,16 @@ public interface ListingRepository
    */
   @Query("select l from Listing l where l.id = :id and " + PUBLIC_CONDITION)
   Optional<Listing> findPublicById(@Param("id") Long id);
+
+  /**
+   * Finds a post that a visitor can read by its ID. It can be switched off, so use
+   * {@link #findPublicById} for a purchase.
+   *
+   * @param id the post ID
+   * @return the post, or empty when its seller is locked or cannot sell
+   */
+  @Query("select l from Listing l where l.id = :id and " + SELLER_CONDITION)
+  Optional<Listing> findReadableById(@Param("id") Long id);
 
   /**
    * Loads the lines of the posts with the given IDs in one query. The posts stay the same managed

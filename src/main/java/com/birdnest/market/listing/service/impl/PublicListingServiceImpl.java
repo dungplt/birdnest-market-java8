@@ -13,17 +13,23 @@ import com.birdnest.market.listing.dto.SellerResponse;
 import com.birdnest.market.listing.dto.StoreResponse;
 import com.birdnest.market.listing.dto.StoreSellerResponse;
 import com.birdnest.market.listing.dto.SummaryResponse;
+import com.birdnest.market.listing.dto.TagResponse;
 import com.birdnest.market.listing.entity.Listing;
 import com.birdnest.market.listing.entity.ListingLine;
+import com.birdnest.market.listing.entity.Tag;
 import com.birdnest.market.listing.repository.ListingRepository;
 import com.birdnest.market.listing.repository.PublicPostSpecification;
+import com.birdnest.market.listing.repository.TagRepository;
 import com.birdnest.market.listing.service.ListingViews;
 import com.birdnest.market.listing.service.PublicListingService;
 import com.birdnest.market.location.entity.Province;
 import com.birdnest.market.location.repository.ProvinceRepository;
 import com.birdnest.market.product.entity.ProductCode;
+import java.time.Clock;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -48,6 +54,8 @@ public class PublicListingServiceImpl implements PublicListingService {
   private final AppUserRepository users;
   private final ListingViews views;
   private final ProvinceRepository provinces;
+  private final TagRepository tags;
+  private final Clock clock;
 
   /**
    * Creates the service.
@@ -56,9 +64,13 @@ public class PublicListingServiceImpl implements PublicListingService {
    * @param users data access for users, to read the sellers
    * @param views builds the seller blocks, with the batch loading of the names and locations
    * @param provinces data access for provinces, to check the province filter
+   * @param tags data access for tags, to check the tag filter
+   * @param clock the clock for the ends of tags and priorities
    */
   public PublicListingServiceImpl(ListingRepository listings, AppUserRepository users,
-      ListingViews views, ProvinceRepository provinces) {
+      ListingViews views, ProvinceRepository provinces, TagRepository tags, Clock clock) {
+    this.tags = tags;
+    this.clock = clock;
     this.listings = listings;
     this.users = users;
     this.views = views;
@@ -70,20 +82,23 @@ public class PublicListingServiceImpl implements PublicListingService {
   public PageResponse<SummaryResponse> list(PostFilter filter, Integer page, Integer size) {
     ProductCode code = codeOf(filter.getProductCode());
     PageRequest pageable = Paging.of(page, size);
+    Instant now = Instant.now(clock);
     Page<Listing> found = listings.findAll(
         PublicPostSpecification.of(null, code, wordsOf(filter.getQuery()),
-            knownProvinces(filter.getProvinceCodes()), sortOf(filter.getSort())),
+            knownProvinces(filter.getProvinceCodes()), knownTags(filter.getTagCodes()),
+            filter.getSort(), now),
         pageable);
-    return toPage(found, summaries(found.getContent()));
+    return toPage(found, summaries(found.getContent(), now));
   }
 
   @Transactional(readOnly = true)
   @Override
   public PostResponse detail(Long listingId) {
-    Listing post = listings.findPublicById(listingId)
+    Listing post = listings.findReadableById(listingId)
         .orElseThrow(() -> new BusinessException(ErrorCode.LISTING_NOT_FOUND));
     AppUser seller = users.findById(post.getSellerId()).orElseThrow(IllegalStateException::new);
-    return PostResponse.from(post, views.seller(seller));
+    return PostResponse.from(post, views.seller(seller), Instant.now(clock),
+        tags.displayOrder());
   }
 
   @Transactional(readOnly = true)
@@ -92,24 +107,24 @@ public class PublicListingServiceImpl implements PublicListingService {
       Integer size) {
     ProductCode code = codeOf(productCode);
     PageRequest pageable = Paging.of(page, size);
+    if (sort == PostSort.PRIORITY) {
+      throw new BusinessException(ErrorCode.VALIDATION_FAILED);
+    }
     AppUser seller = users.findById(sellerId)
         .filter(user -> user.isSeller() && !user.isLocked())
         .orElseThrow(() -> new BusinessException(ErrorCode.STORE_NOT_FOUND));
+    Instant now = Instant.now(clock);
     Page<Listing> found = listings.findAll(
         PublicPostSpecification.of(sellerId, code, Collections.emptyList(),
-            Collections.emptyList(), sortOf(sort)),
+            Collections.emptyList(), Collections.emptyList(), sort, now),
         pageable);
     StoreSellerResponse storeSeller = new StoreSellerResponse(views.seller(seller),
         seller.getCreatedAt(), listings.countBySellerIdAndActiveTrue(sellerId));
-    return new StoreResponse(storeSeller, toPage(found, summaries(found.getContent())));
+    return new StoreResponse(storeSeller, toPage(found, summaries(found.getContent(), now)));
   }
 
   private static ProductCode codeOf(String text) {
     return text == null ? null : ProductCode.parse(text);
-  }
-
-  private static PostSort sortOf(PostSort sort) {
-    return sort == null ? PostSort.NEWEST : sort;
   }
 
   private static List<String> wordsOf(String query) {
@@ -136,11 +151,25 @@ public class PublicListingServiceImpl implements PublicListingService {
     return codes.stream().distinct().collect(Collectors.toList());
   }
 
+  private List<String> knownTags(List<String> codes) {
+    if (codes == null || codes.isEmpty()) {
+      return Collections.emptyList();
+    }
+    // Compares in Java, as for the provinces.
+    Set<String> known = tags.findAll().stream().map(Tag::getCode).collect(Collectors.toSet());
+    if (!known.containsAll(codes)) {
+      throw new BusinessException(ErrorCode.TAG_NOT_FOUND);
+    }
+    // A repeated code counts once.
+    return codes.stream().distinct().collect(Collectors.toList());
+  }
+
   /**
    * Builds the summaries of the posts with a fixed number of queries. The posts are loaded in
-   * the caller's transaction, so the lines and the sellers come in one query each.
+   * the caller's transaction, so the lines, the tags, and the sellers come in one query
+   * each.
    */
-  private List<SummaryResponse> summaries(List<Listing> posts) {
+  private List<SummaryResponse> summaries(List<Listing> posts, Instant now) {
     if (posts.isEmpty()) {
       return Collections.emptyList();
     }
@@ -150,18 +179,21 @@ public class PublicListingServiceImpl implements PublicListingService {
     List<AppUser> sellers = users.findAllById(
         posts.stream().map(Listing::getSellerId).distinct().collect(Collectors.toList()));
     Map<Long, SellerResponse> blocks = views.sellers(sellers);
+    Comparator<Tag> tagOrder = tags.displayOrder();
     return posts.stream()
-        .map(post -> summaryOf(post, blocks.get(post.getSellerId())))
+        .map(post -> summaryOf(post, blocks.get(post.getSellerId()), now, tagOrder))
         .collect(Collectors.toList());
   }
 
-  private static SummaryResponse summaryOf(Listing post, SellerResponse seller) {
+  private static SummaryResponse summaryOf(Listing post, SellerResponse seller, Instant now,
+      Comparator<Tag> tagOrder) {
     List<ListingLine> lines = post.getLines();
     long priceFrom = lines.stream().mapToLong(ListingLine::getPricePer100g).min().orElse(0L);
     long priceTo = lines.stream().mapToLong(ListingLine::getPricePer100g).max().orElse(0L);
     boolean outOfStock = lines.stream().allMatch(line -> line.getGrams() == 0L);
     return new SummaryResponse(post.getId(), post.getTitle(), priceFrom, priceTo, outOfStock,
-        new ArrayList<>(post.getPhotos()), seller);
+        new ArrayList<>(post.getPhotos()), seller,
+        TagResponse.countingOn(post, now, tagOrder));
   }
 
   private static <T> PageResponse<T> toPage(Page<?> found, List<T> items) {

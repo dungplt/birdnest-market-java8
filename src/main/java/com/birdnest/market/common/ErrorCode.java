@@ -110,6 +110,22 @@ public enum ErrorCode {
   PHOTO_UPLOAD_NOT_AVAILABLE("LST-007", HttpStatus.SERVICE_UNAVAILABLE,
       "Photo upload is not available."),
 
+  /** Only an admin can set the promotion of a post. */
+  PROMOTION_ADMIN_ONLY("LST-008", HttpStatus.FORBIDDEN,
+      "Only an admin can set the promotion of a post."),
+
+  /** Tag not found. */
+  TAG_NOT_FOUND("TAG-001", HttpStatus.NOT_FOUND, "Tag not found."),
+
+  /** Only an admin can set this tag. */
+  TAG_ADMIN_ONLY("TAG-002", HttpStatus.FORBIDDEN, "Only an admin can set this tag."),
+
+  /** This tag already exists. */
+  TAG_EXISTS("TAG-003", HttpStatus.CONFLICT, "This tag already exists."),
+
+  /** This tag is not a special tag. */
+  TAG_NOT_SPECIAL("TAG-004", HttpStatus.BAD_REQUEST, "This tag is not a special tag."),
+
   /** Province or commune is not valid. */
   LOCATION_INVALID("LOC-001", HttpStatus.BAD_REQUEST, "Province or commune is not valid."),
 

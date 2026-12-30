@@ -14,7 +14,10 @@ import com.birdnest.market.listing.dto.PostResponse;
 import com.birdnest.market.listing.dto.SellerResponse;
 import com.birdnest.market.listing.entity.Listing;
 import com.birdnest.market.listing.entity.ListingLine;
+import com.birdnest.market.listing.entity.ListingTag;
+import com.birdnest.market.listing.entity.Tag;
 import com.birdnest.market.listing.repository.ListingRepository;
+import com.birdnest.market.listing.repository.TagRepository;
 import com.birdnest.market.listing.service.ListingViews;
 import com.birdnest.market.listing.service.PhotoService;
 import com.birdnest.market.listing.service.SellerListingService;
@@ -33,6 +36,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -58,6 +62,7 @@ public class SellerListingServiceImpl implements SellerListingService {
   private final ListingViews views;
   private final Clock clock;
   private final PhotoService photos;
+  private final TagRepository tags;
 
   /**
    * Creates the service.
@@ -71,10 +76,13 @@ public class SellerListingServiceImpl implements SellerListingService {
    * @param views builds the seller block of a post
    * @param clock the clock for all times
    * @param photos checks the photo links
+   * @param tags data access for tags
    */
   public SellerListingServiceImpl(ListingRepository listings, AppUserRepository users,
       SellerStockRepository stocks, SellerPriceRepository prices, ProductRepository products,
-      StockCommitments commitments, ListingViews views, Clock clock, PhotoService photos) {
+      StockCommitments commitments, ListingViews views, Clock clock, PhotoService photos,
+      TagRepository tags) {
+    this.tags = tags;
     this.listings = listings;
     this.users = users;
     this.stocks = stocks;
@@ -100,7 +108,9 @@ public class SellerListingServiceImpl implements SellerListingService {
     SellerResponse block = sellerBlock(sellerId);
     Page<Listing> result = listings.findBySellerId(sellerId,
         Paging.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt", "id")));
-    return PageResponse.from(result.map(post -> PostResponse.from(post, block)));
+    Instant now = Instant.now(clock);
+    Comparator<Tag> tagOrder = tags.displayOrder();
+    return PageResponse.from(result.map(post -> PostResponse.from(post, block, now, tagOrder)));
   }
 
   /**
@@ -108,12 +118,13 @@ public class SellerListingServiceImpl implements SellerListingService {
    * stock of each type.
    *
    * @param sellerId the seller ID
-   * @param request the title, description, lines, and photos
+   * @param request the title, description, lines, photos, and common tags
    * @return the post after the change
    */
   @Transactional
   @Override
   public PostResponse create(Long sellerId, PostRequest request) {
+    refusePromotion(request);
     if (lockSeller(sellerId).getCommuneCode() == null) {
       throw new BusinessException(ErrorCode.LOCATION_NOT_SET);
     }
@@ -123,6 +134,7 @@ public class SellerListingServiceImpl implements SellerListingService {
       photos.checkLinks(sellerId, request.getImages(), Collections.emptyList());
     }
     Instant now = Instant.now(clock);
+    final List<Tag> wanted = commonTags(request.getTags(), now);
     Listing post = new Listing();
     post.setSellerId(sellerId);
     post.setTitle(request.getTitle());
@@ -132,22 +144,24 @@ public class SellerListingServiceImpl implements SellerListingService {
     post.setUpdatedAt(now);
     replaceLines(post, planned);
     replacePhotos(post, request.getImages());
+    replaceTags(post, wanted, now);
     listings.save(post);
-    return PostResponse.from(post, sellerBlock(sellerId));
+    return PostResponse.from(post, sellerBlock(sellerId), now, tags.displayOrder());
   }
 
   /**
    * Replaces an own post. A switched-on post must still fit in the free stock. An off post holds
-   * no stock, so it is not checked.
+   * no stock, so it is not checked. Without photos or tags in the request, the post keeps them.
    *
    * @param sellerId the seller ID
    * @param listingId the post ID
-   * @param request the new title, description, lines, and photos
+   * @param request the new title, description, lines, photos, and common tags
    * @return the post after the change
    */
   @Transactional
   @Override
   public PostResponse update(Long sellerId, Long listingId, PostRequest request) {
+    refusePromotion(request);
     lockSeller(sellerId);
     Listing post = findOwn(sellerId, listingId);
     Map<ProductCode, ListingLine> current = linesByCode(post);
@@ -158,12 +172,15 @@ public class SellerListingServiceImpl implements SellerListingService {
     if (request.getImages() != null) {
       photos.checkLinks(sellerId, request.getImages(), post.getPhotos());
     }
+    Instant now = Instant.now(clock);
+    final List<Tag> wanted = commonTags(request.getTags(), now);
     post.setTitle(request.getTitle());
     post.setDescription(descriptionOf(request));
-    post.setUpdatedAt(Instant.now(clock));
+    post.setUpdatedAt(now);
     replaceLines(post, planned);
     replacePhotos(post, request.getImages());
-    return PostResponse.from(post, sellerBlock(sellerId));
+    replaceTags(post, wanted, now);
+    return PostResponse.from(post, sellerBlock(sellerId), now, tags.displayOrder());
   }
 
   /**
@@ -184,8 +201,9 @@ public class SellerListingServiceImpl implements SellerListingService {
       checkStock(sellerId, post.getLines(), Collections.emptyMap());
     }
     post.setActive(active);
-    post.setUpdatedAt(Instant.now(clock));
-    return PostResponse.from(post, sellerBlock(sellerId));
+    Instant now = Instant.now(clock);
+    post.setUpdatedAt(now);
+    return PostResponse.from(post, sellerBlock(sellerId), now, tags.displayOrder());
   }
 
   /**
@@ -280,6 +298,50 @@ public class SellerListingServiceImpl implements SellerListingService {
     }
   }
 
+  /**
+   * Returns the tags of the codes, or null when there are no codes. A seller can set only common
+   * tags that are open.
+   */
+  private List<Tag> commonTags(List<String> codes, Instant now) {
+    if (codes == null) {
+      return null;
+    }
+    // Compared in Java: no text of the request reaches a query.
+    Map<String, Tag> known = tags.findAll().stream()
+        .collect(Collectors.toMap(Tag::getCode, tag -> tag));
+    List<Tag> wanted = new ArrayList<>();
+    for (String code : codes) {
+      Tag tag = known.get(code);
+      if (tag == null || !tag.isOpenAt(now)) {
+        throw new BusinessException(ErrorCode.TAG_NOT_FOUND);
+      }
+      if (tag.isSpecial()) {
+        throw new BusinessException(ErrorCode.TAG_ADMIN_ONLY);
+      }
+      wanted.add(tag);
+    }
+    return wanted;
+  }
+
+  /**
+   * Sets the common tags that are open. Null keeps them. Special tags and tags that are not open
+   * stay. A row that stays is not added again, so no key is inserted twice.
+   */
+  private static void replaceTags(Listing post, List<Tag> wanted, Instant now) {
+    if (wanted == null) {
+      return;
+    }
+    Set<String> codes = wanted.stream().map(Tag::getCode).collect(Collectors.toSet());
+    post.getTags().removeIf(row -> !row.getTag().isSpecial() && row.getTag().isOpenAt(now)
+        && !codes.contains(row.getTag().getCode()));
+    Set<String> present = post.getTags().stream()
+        .map(row -> row.getTag().getCode())
+        .collect(Collectors.toSet());
+    wanted.stream()
+        .filter(tag -> !present.contains(tag.getCode()))
+        .forEach(tag -> post.getTags().add(new ListingTag(post, tag, null)));
+  }
+
   private static Map<ProductCode, ListingLine> linesByCode(Listing post) {
     return post.getLines().stream()
         .collect(Collectors.toMap(ListingLine::getProductCode, line -> line));
@@ -300,6 +362,12 @@ public class SellerListingServiceImpl implements SellerListingService {
   private Listing findOwn(Long sellerId, Long listingId) {
     return listings.findByIdAndSellerId(listingId, sellerId)
         .orElseThrow(() -> new BusinessException(ErrorCode.LISTING_NOT_FOUND));
+  }
+
+  private static void refusePromotion(PostRequest request) {
+    if (request.hasPromotion()) {
+      throw new BusinessException(ErrorCode.PROMOTION_ADMIN_ONLY);
+    }
   }
 
   private static String descriptionOf(PostRequest request) {

@@ -12,6 +12,7 @@ public class SummaryResponse {
   private final boolean outOfStock;
   private final List<String> images;
   private final SellerResponse seller;
+  private final List<TagResponse> tags;
 
   /**
    * Creates the summary.
@@ -23,9 +24,10 @@ public class SummaryResponse {
    * @param outOfStock true when all lines have 0 g
    * @param images the photo links in order
    * @param seller the seller block
+   * @param tags the tags that count now
    */
   public SummaryResponse(long id, String title, long priceFrom, long priceTo, boolean outOfStock,
-      List<String> images, SellerResponse seller) {
+      List<String> images, SellerResponse seller, List<TagResponse> tags) {
     this.id = id;
     this.title = title;
     this.priceFrom = priceFrom;
@@ -33,6 +35,7 @@ public class SummaryResponse {
     this.outOfStock = outOfStock;
     this.images = images;
     this.seller = seller;
+    this.tags = tags;
   }
 
   public long getId() {
@@ -61,5 +64,9 @@ public class SummaryResponse {
 
   public SellerResponse getSeller() {
     return seller;
+  }
+
+  public List<TagResponse> getTags() {
+    return tags;
   }
 }

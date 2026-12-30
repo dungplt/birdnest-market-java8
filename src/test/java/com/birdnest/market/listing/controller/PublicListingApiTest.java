@@ -3,8 +3,12 @@ package com.birdnest.market.listing.controller;
 import static com.birdnest.market.listing.ListingTestSupport.line;
 import static com.birdnest.market.listing.ListingTestSupport.photoLink;
 import static com.birdnest.market.listing.ListingTestSupport.postBody;
+import static com.birdnest.market.listing.ListingTestSupport.promotionBody;
+import static com.birdnest.market.listing.ListingTestSupport.specialTag;
 import static com.birdnest.market.listing.ListingTestSupport.withImages;
+import static com.birdnest.market.listing.ListingTestSupport.withTags;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
@@ -34,6 +38,7 @@ import com.birdnest.market.location.service.LocationService;
 import com.birdnest.market.product.ProductTestSupport;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.text.Normalizer;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -44,6 +49,7 @@ import java.util.stream.Collectors;
 import javax.persistence.EntityManagerFactory;
 import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -96,6 +102,13 @@ class PublicListingApiTest extends PostgresTestBase {
   private static final long PRICE_4 = 2200000L;
   private static final int PHOTO_POSTS = 3;
 
+  private static final String PARAM_TAG = "tagCode";
+  private static final String PRIORITY = "PRIORITY";
+  private static final int LOW = 10;
+  private static final int HIGH = 90;
+  private static final Duration SOON = Duration.ofMinutes(1);
+  private static final Duration LATER = Duration.ofMinutes(2);
+
   private final MockMvc mockMvc;
   private final ListingTestSupport listings;
   private final ProductTestSupport products;
@@ -125,6 +138,7 @@ class PublicListingApiTest extends PostgresTestBase {
   }
 
   @BeforeEach
+  @AfterEach
   void useRealClock() {
     // Other tests may leave a fixed clock. The posts of this test must be the newest ones.
     clock.reset();
@@ -226,14 +240,19 @@ class PublicListingApiTest extends PostgresTestBase {
   }
 
   @Test
-  void offPostIsNotFound() throws Exception {
+  void offPostOpensOnlyByItsLink() throws Exception {
     String token = stockedSeller();
-    long postId = postOf(token, "Off post", line(RAW, RAW_PRICE, HUNDRED, "G"));
-    listings.setActive(token, postId, false).andExpect(status().isOk());
+    long sellerId = products.userId(token);
+    long postId = offPostOf(token);
 
     mockMvc.perform(get(DETAIL_PATH, postId))
-        .andExpect(status().isNotFound())
-        .andExpect(jsonPath(CODE_CHECK).value("LST-001"));
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.title").value("Off post"))
+        .andExpect(jsonPath("$.active").value(false));
+    mockMvc.perform(get(STORE_PATH, sellerId))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.seller.listingCount").value(0))
+        .andExpect(jsonPath("$.listings.totalElements").value(0));
     mockMvc.perform(get(DETAIL_PATH, MISSING_ID))
         .andExpect(status().isNotFound())
         .andExpect(jsonPath(CODE_CHECK).value("LST-001"));
@@ -247,14 +266,17 @@ class PublicListingApiTest extends PostgresTestBase {
     String admin = products.adminToken();
     String lockedToken = stockedSeller();
     long lockedPost = postOf(lockedToken, "Locked post", line(RAW, RAW_PRICE, HUNDRED, "G"));
+    long lockedOffPost = offPostOf(lockedToken);
     long lockedId = products.userId(lockedToken);
     mockMvc.perform(post(ADMIN_LOCK_PATH, lockedId)
             .header(AUTHORIZATION, support.bearer(admin)))
         .andExpect(status().isOk());
     assertHidden(lockedPost, lockedId);
+    assertHidden(lockedOffPost, lockedId);
 
     String revokedToken = stockedSeller();
     long revokedPost = postOf(revokedToken, "Revoked post", line(RAW, RAW_PRICE, HUNDRED, "G"));
+    long revokedOffPost = offPostOf(revokedToken);
     long revokedId = products.userId(revokedToken);
     mockMvc.perform(post(ADMIN_REVOKE_PATH, revokedId)
             .header(AUTHORIZATION, support.bearer(admin))
@@ -262,6 +284,7 @@ class PublicListingApiTest extends PostgresTestBase {
             .content(REVOKE_BODY))
         .andExpect(status().isOk());
     assertHidden(revokedPost, revokedId);
+    assertHidden(revokedOffPost, revokedId);
   }
 
   @Test
@@ -644,6 +667,13 @@ class PublicListingApiTest extends PostgresTestBase {
     sellerRequests.save(request);
   }
 
+  /** Makes a post and switches it off. */
+  private long offPostOf(String token) throws Exception {
+    long postId = postOf(token, "Off post", line(RAW, RAW_PRICE, HUNDRED, "G"));
+    listings.setActive(token, postId, false).andExpect(status().isOk());
+    return postId;
+  }
+
   /** Checks that a post and its store are hidden from the public paths. */
   private void assertHidden(long postId, long sellerId) throws Exception {
     mockMvc.perform(get(DETAIL_PATH, postId))
@@ -726,5 +756,434 @@ class PublicListingApiTest extends PostgresTestBase {
     return listings.idOf(listings.create(token,
         withImages(postBody("Photos", line(RAW, RAW_PRICE, HUNDRED, "G")), links))
         .andExpect(status().isCreated()));
+  }
+
+  @Test
+  void filtersByTag() throws Exception {
+    String admin = products.adminToken();
+    String code = listings.newTag(admin, false);
+    String token = stockedSeller();
+    long tagged = taggedPost(token, "Tagged", code);
+    taggedPost(token, "Other", "GIFT");
+
+    JsonNode page = read(get(LIST_PATH).param(PARAM_TAG, code));
+
+    assertIds(page, tagged);
+    assertEquals(code, page.get("items").get(0).get("tags").get(0).get("code").asText());
+  }
+
+  @Test
+  void unknownTagFilterIsNotFound() throws Exception {
+    mockMvc.perform(get(LIST_PATH).param(PARAM_TAG, "NOPE"))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath(CODE_CHECK).value("TAG-001"));
+    String longCode = String.join("", Collections.nCopies(ValidationLimits.TAG_CODE_MAX + 1, "A"));
+    mockMvc.perform(get(LIST_PATH).param(PARAM_TAG, longCode))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath(CODE_CHECK).value("TAG-001"));
+  }
+
+  @Test
+  void tagFilterWithNulCharacterIsNotFound() throws Exception {
+    // Inside the code: Spring trims each item of a list parameter, also a NUL at an end.
+    for (String[] codes : new String[][] {{"GI\u0000FT"}, {"GIFT", "GI\u0000FT"}}) {
+      mockMvc.perform(get(LIST_PATH).param(PARAM_TAG, codes))
+          .andExpect(status().isNotFound())
+          .andExpect(jsonPath(CODE_CHECK).value("TAG-001"));
+    }
+  }
+
+  @Test
+  void switchedOffTagFilterIsEmpty() throws Exception {
+    String admin = products.adminToken();
+    String code = listings.newTag(admin, false);
+    long postId = taggedPost(stockedSeller(), "Off tag", code);
+    listings.switchTag(admin, code, false);
+
+    assertIds(read(get(LIST_PATH).param(PARAM_TAG, code)));
+    mockMvc.perform(get(DETAIL_PATH, postId))
+        .andExpect(jsonPath("$.tags", hasSize(0)));
+    listings.switchTag(admin, code, true);
+    assertIds(read(get(LIST_PATH).param(PARAM_TAG, code)), postId);
+  }
+
+  @Test
+  void endedTagDoesNotCount() throws Exception {
+    String admin = products.adminToken();
+    String code = listings.newTag(admin, true);
+    long postId = postOf(stockedSeller(), "Ending", line(RAW, RAW_PRICE, HUNDRED, "G"));
+    Instant end = clock.instant().plus(SOON);
+    listings.promote(admin, postId, promotionBody(0, null, specialTag(code, end)))
+        .andExpect(status().isOk());
+    assertIds(read(get(LIST_PATH).param(PARAM_TAG, code)), postId);
+
+    clock.advance(LATER);
+
+    assertIds(read(get(LIST_PATH).param(PARAM_TAG, code)));
+    mockMvc.perform(get(DETAIL_PATH, postId))
+        .andExpect(jsonPath("$.tags", hasSize(0)));
+  }
+
+  @Test
+  void sortsByPriorityThenNewest() throws Exception {
+    String admin = products.adminToken();
+    String word = word();
+    String token = stockedSeller();
+    long low = postOf(token, word, line(RAW, RAW_PRICE, HUNDRED, "G"));
+    long older = postOf(token, word, line(RAW, RAW_PRICE, HUNDRED, "G"));
+    long high = postOf(token, word, line(RAW, PRICE_2, HUNDRED, "G"));
+    long newer = postOf(token, word, line(RAW, PRICE_3, HUNDRED, "G"));
+    prioritize(admin, low, LOW);
+    prioritize(admin, high, HIGH);
+
+    assertIds(search(word, PRIORITY), high, low, newer, older);
+  }
+
+  @Test
+  void prioritySortPutsOutOfStockLast() throws Exception {
+    String admin = products.adminToken();
+    String word = word();
+    String token = stockedSeller();
+    long empty = postOf(token, word, line(RAW, RAW_PRICE, "0", "G"));
+    long plain = postOf(token, word, line(RAW, RAW_PRICE, HUNDRED, "G"));
+    prioritize(admin, empty, HIGH);
+
+    assertIds(search(word, PRIORITY), plain, empty);
+  }
+
+  @Test
+  void endedPriorityCountsAsZero() throws Exception {
+    String admin = products.adminToken();
+    String word = word();
+    String token = stockedSeller();
+    long ending = postOf(token, word, line(RAW, RAW_PRICE, HUNDRED, "G"));
+    long newer = postOf(token, word, line(RAW, RAW_PRICE, HUNDRED, "G"));
+    listings.promote(admin, ending, promotionBody(HIGH, clock.instant().plus(SOON)))
+        .andExpect(status().isOk());
+    assertIds(search(word, PRIORITY), ending, newer);
+
+    clock.advance(LATER);
+
+    assertIds(search(word, PRIORITY), newer, ending);
+  }
+
+  @Test
+  void tagFilterWorksWithSearchTypeProvinceAndPages() throws Exception {
+    String admin = products.adminToken();
+    String code = listings.newTag(admin, false);
+    String word = word();
+    String token = stockedSeller();
+    long older = taggedPost(token, word, code);
+    final long newer = taggedPost(token, word, code);
+    taggedPost(token, "Unrelated", code);
+    postOf(token, word, line(RAW, RAW_PRICE, HUNDRED, "G"));
+    prioritize(admin, older, HIGH);
+
+    MockHttpServletRequestBuilder request = get(LIST_PATH).param(PARAM_Q, word)
+        .param(PARAM_TAG, code).param("productCode", RAW).param(PARAM_PROVINCE, PROVINCE_HANOI)
+        .param(PARAM_SORT, PRIORITY).param("size", ONE).param("page", ONE);
+    JsonNode page = read(request);
+
+    assertEquals(TWO_ITEMS, page.get("totalElements").asInt());
+    assertEquals(newer, page.get("items").get(0).get("id").asLong());
+    assertIds(read(get(LIST_PATH).param(PARAM_Q, word).param(PARAM_TAG, code)
+        .param("productCode", CLEANED)));
+  }
+
+  @Test
+  void storeRefusesPrioritySort() throws Exception {
+    long sellerId = products.userId(stockedSeller());
+
+    mockMvc.perform(get(STORE_PATH, sellerId).param(PARAM_SORT, PRIORITY))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath(CODE_CHECK).value("COM-001"));
+  }
+
+  @Test
+  void listDetailAndStoreShowTags() throws Exception {
+    String admin = products.adminToken();
+    String token = stockedSeller();
+    final String special = listings.newTag(admin, true);
+    long sellerId = products.userId(token);
+    long postId = taggedPost(token, "All tags", "WHOLESALE", "GIFT");
+    listings.promote(admin, postId, promotionBody(HIGH, null, specialTag(special, null)))
+        .andExpect(status().isOk());
+
+    mockMvc.perform(get(DETAIL_PATH, postId))
+        .andExpect(jsonPath("$.tags[*].code", containsInAnyOrder(special, "GIFT", "WHOLESALE")))
+        .andExpect(jsonPath("$.priority").doesNotExist());
+    mockMvc.perform(get(STORE_PATH, sellerId))
+        .andExpect(jsonPath("$.listings.items[0].tags[*].code",
+            containsInAnyOrder(special, "GIFT", "WHOLESALE")))
+        .andExpect(jsonPath("$.listings.items[0].priority").doesNotExist());
+    mockMvc.perform(get(LIST_PATH).param("size", ONE))
+        .andExpect(jsonPath("$.items[0].tags[*].code",
+            containsInAnyOrder(special, "GIFT", "WHOLESALE")));
+  }
+
+  @Test
+  void commonTagsWithMorePostsComeFirst() throws Exception {
+    String admin = products.adminToken();
+    String token = stockedSeller();
+    final String special = listings.newTag(admin, true);
+    final String first = listings.newTag(admin, false);
+    final String second = listings.newTag(admin, false);
+    final String rare = first.compareTo(second) < 0 ? first : second;
+    final String popular = rare.equals(first) ? second : first;
+    long postId = taggedPost(token, "Ranked", rare, popular);
+    listings.promote(admin, postId, promotionBody(HIGH, null, specialTag(special, null)))
+        .andExpect(status().isOk());
+    // The same use: the order is by code.
+    assertTagOrder(token, postId, special, rare, popular);
+
+    long other = taggedPost(token, "Other", popular);
+    assertTagOrder(token, postId, special, popular, rare);
+
+    // A switched-off post does not count.
+    listings.setActive(token, other, false).andExpect(status().isOk());
+    assertTagOrder(token, postId, special, rare, popular);
+  }
+
+  /** Detail, public list, store, own list, and the tag list have the same order. */
+  private void assertTagOrder(String token, long postId, String... codes) throws Exception {
+    long sellerId = products.userId(token);
+    String ofPost = "[?(@.id==" + postId + ")].tags[*].code";
+    mockMvc.perform(get(DETAIL_PATH, postId))
+        .andExpect(jsonPath("$.tags[*].code", contains(codes)));
+    mockMvc.perform(get(LIST_PATH).param(PARAM_TAG, codes[0]))
+        .andExpect(jsonPath("$.items" + ofPost, contains(codes)));
+    mockMvc.perform(get(STORE_PATH, sellerId))
+        .andExpect(jsonPath("$.listings.items" + ofPost, contains(codes)));
+    listings.listOwn(token).andExpect(jsonPath("$.items" + ofPost, contains(codes)));
+    String wanted = String.join("' || @.code=='", codes);
+    mockMvc.perform(get("/api/tags"))
+        .andExpect(jsonPath("$[?(@.code=='" + wanted + "')].code", contains(codes)));
+  }
+
+  @Test
+  void defaultOrderIgnoresPriority() throws Exception {
+    String admin = products.adminToken();
+    String word = word();
+    String token = stockedSeller();
+    long older = postOf(token, word, line(RAW, RAW_PRICE, HUNDRED, "G"));
+    long newer = postOf(token, word, line(RAW, RAW_PRICE, "0", "G"));
+    prioritize(admin, older, HIGH);
+
+    assertIds(search(word), newer, older);
+    assertIds(search(word, "NEWEST"), newer, older);
+  }
+
+  @Test
+  void tagsOfPageNeedFixedNumberOfQueries() throws Exception {
+    String admin = products.adminToken();
+    String token = stockedSeller();
+    long sellerId = products.userId(token);
+    for (int i = 0; i < PHOTO_POSTS; i++) {
+      taggedPost(token, "Tags", listings.newTag(admin, false), "GIFT");
+    }
+    Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+    statistics.setStatisticsEnabled(true);
+    try {
+      long two = queriesOfTaggedPage(statistics, sellerId, TWO_ITEMS);
+      long three = queriesOfTaggedPage(statistics, sellerId, PHOTO_POSTS);
+
+      assertTrue(two > 0);
+      assertEquals(two, three);
+    } finally {
+      statistics.setStatisticsEnabled(false);
+    }
+  }
+
+  private long queriesOfTaggedPage(Statistics statistics, long sellerId, int size)
+      throws Exception {
+    statistics.clear();
+    mockMvc.perform(get(STORE_PATH, sellerId).param("size", String.valueOf(size)))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.listings.items", hasSize(size)))
+        .andExpect(jsonPath("$.listings.items[" + (size - 1) + "].tags", hasSize(TWO_ITEMS)));
+    return statistics.getPrepareStatementCount();
+  }
+
+  @Test
+  void postsWithMoreOfTheTagsComeFirst() throws Exception {
+    String admin = products.adminToken();
+    String first = listings.newTag(admin, false);
+    String second = listings.newTag(admin, false);
+    String token = stockedSeller();
+    long both = taggedPost(token, "b both", first, second);
+    long one = taggedPost(token, "a one", second);
+    taggedPost(token, "a none", "GIFT");
+
+    JsonNode page = read(get(LIST_PATH).param(PARAM_TAG, first, second));
+
+    assertEquals(TWO_ITEMS, page.get("totalElements").asInt());
+    assertIds(page, both, one);
+  }
+
+  @Test
+  void filtersBySeveralTags() throws Exception {
+    String admin = products.adminToken();
+    String first = listings.newTag(admin, false);
+    String second = listings.newTag(admin, false);
+    String token = stockedSeller();
+    long one = taggedPost(token, "a", first);
+    long two = taggedPost(token, "b", second);
+    taggedPost(token, "c", "GIFT");
+
+    assertIds(read(get(LIST_PATH).param(PARAM_TAG, first, second)), one, two);
+    assertIds(read(get(LIST_PATH).param(PARAM_TAG, first + "," + second)), one, two);
+  }
+
+  @Test
+  void severalTagsWithoutSortOrderByTitle() throws Exception {
+    String admin = products.adminToken();
+    String first = listings.newTag(admin, false);
+    String second = listings.newTag(admin, false);
+    String token = stockedSeller();
+    long dao = taggedPost(token, "Đào", first);
+    long cam = taggedPost(token, "cam", second);
+    long an = taggedPost(token, "Ăn", first);
+    long en = taggedPost(token, "Én", second);
+    long buoi = taggedPost(token, "Bưởi", first);
+    // The same title without accents and case: the higher ID comes first.
+    long camAgain = taggedPost(token, "CẢM", first);
+
+    assertIds(read(get(LIST_PATH).param(PARAM_TAG, first, second)),
+        an, buoi, camAgain, cam, dao, en);
+  }
+
+  @Test
+  void severalTagsKeepTheRequestedSort() throws Exception {
+    String admin = products.adminToken();
+    String first = listings.newTag(admin, false);
+    String second = listings.newTag(admin, false);
+    String token = stockedSeller();
+    long emptyBoth = listings.idOf(listings.create(token, withTags(
+        postBody("a", line(RAW, RAW_PRICE, "0", "G")), first, second))
+        .andExpect(status().isCreated()));
+    long dearBoth = listings.idOf(listings.create(token, withTags(
+        postBody("b", line(RAW, PRICE_3, HUNDRED, "G")), first, second))
+        .andExpect(status().isCreated()));
+    long cheapOne = taggedPost(token, "c", first);
+    long dearOne = listings.idOf(listings.create(token, withTags(
+        postBody("d", line(RAW, PRICE_2, HUNDRED, "G")), second))
+        .andExpect(status().isCreated()));
+    prioritize(admin, dearOne, HIGH);
+
+    assertIds(read(get(LIST_PATH).param(PARAM_TAG, first, second).param(PARAM_SORT, PRICE_ASC)),
+        dearBoth, emptyBoth, cheapOne, dearOne);
+    assertIds(read(get(LIST_PATH).param(PARAM_TAG, first, second).param(PARAM_SORT, PRICE_DESC)),
+        dearBoth, emptyBoth, dearOne, cheapOne);
+    assertIds(read(get(LIST_PATH).param(PARAM_TAG, first, second).param(PARAM_SORT, PRIORITY)),
+        dearBoth, emptyBoth, dearOne, cheapOne);
+  }
+
+  @Test
+  void severalTagsWithNewestSort() throws Exception {
+    String admin = products.adminToken();
+    String first = listings.newTag(admin, false);
+    String second = listings.newTag(admin, false);
+    String token = stockedSeller();
+    long both = taggedPost(token, "c", first, second);
+    long older = taggedPost(token, "a", first);
+    long newer = taggedPost(token, "b", second);
+
+    assertIds(read(get(LIST_PATH).param(PARAM_TAG, first, second).param(PARAM_SORT, "NEWEST")),
+        both, newer, older);
+  }
+
+  @Test
+  void repeatedTagCodeCountsOnce() throws Exception {
+    String admin = products.adminToken();
+    String code = listings.newTag(admin, false);
+    String token = stockedSeller();
+    long older = taggedPost(token, "a", code);
+    long newer = taggedPost(token, "b", code);
+
+    // One tag: newest first, not the title order of several tags.
+    assertIds(read(get(LIST_PATH).param(PARAM_TAG, code, code)), newer, older);
+  }
+
+  @Test
+  void unknownTagAmongSeveralIsNotFound() throws Exception {
+    mockMvc.perform(get(LIST_PATH).param(PARAM_TAG, "GIFT", "NOPE"))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath(CODE_CHECK).value("TAG-001"));
+  }
+
+  @Test
+  void emptyTagCodeIsNoCondition() throws Exception {
+    String word = word();
+    long postId = postOf(stockedSeller(), word, line(RAW, RAW_PRICE, HUNDRED, "G"));
+
+    assertIds(read(get(LIST_PATH).param(PARAM_Q, word).param(PARAM_TAG, "")), postId);
+  }
+
+  @Test
+  void tagOutsidePeriodDoesNotCount() throws Exception {
+    String admin = products.adminToken();
+    String code = listings.newTag(admin, false);
+    long postId = taggedPost(stockedSeller(), "Holiday", code);
+    Instant start = clock.instant().plus(SOON);
+    listings.setTagPeriod(admin, code, start, start.plus(SOON));
+
+    assertIds(read(get(LIST_PATH).param(PARAM_TAG, code)));
+    mockMvc.perform(get(DETAIL_PATH, postId)).andExpect(jsonPath("$.tags", hasSize(0)));
+    clock.advance(SOON);
+    assertIds(read(get(LIST_PATH).param(PARAM_TAG, code)), postId);
+    mockMvc.perform(get(DETAIL_PATH, postId)).andExpect(jsonPath("$.tags", hasSize(1)));
+    clock.advance(LATER);
+    assertIds(read(get(LIST_PATH).param(PARAM_TAG, code)));
+    mockMvc.perform(get(DETAIL_PATH, postId)).andExpect(jsonPath("$.tags", hasSize(0)));
+  }
+
+  @Test
+  void tagNotOpenDoesNotRaiseThePost() throws Exception {
+    String admin = products.adminToken();
+    String first = listings.newTag(admin, false);
+    String off = listings.newTag(admin, false);
+    String later = listings.newTag(admin, false);
+    String token = stockedSeller();
+    long many = taggedPost(token, "b", first, off, later);
+    long one = taggedPost(token, "a", first);
+    listings.switchTag(admin, off, false);
+    listings.setTagPeriod(admin, later, clock.instant().plus(SOON), null);
+
+    assertIds(read(get(LIST_PATH).param(PARAM_TAG, first, off, later)), one, many);
+  }
+
+  @Test
+  void severalTagsWorkWithSearchTypeProvinceAndPages() throws Exception {
+    String admin = products.adminToken();
+    String first = listings.newTag(admin, false);
+    String second = listings.newTag(admin, false);
+    String word = word();
+    String token = stockedSeller();
+    final long one = taggedPost(token, word + " a", first);
+    final long both = taggedPost(token, word + " c", first, second);
+    final long other = taggedPost(token, word + " b", second);
+    taggedPost(token, "Unrelated", first, second);
+    postOf(token, word, line(RAW, RAW_PRICE, HUNDRED, "G"));
+
+    List<Long> seen = new ArrayList<>();
+    for (int page = 0; page < PHOTO_POSTS; page++) {
+      JsonNode found = read(get(LIST_PATH).param(PARAM_Q, word).param(PARAM_TAG, first, second)
+          .param("productCode", RAW).param(PARAM_PROVINCE, PROVINCE_HANOI)
+          .param("size", ONE).param("page", String.valueOf(page)));
+      assertEquals(PHOTO_POSTS, found.get("totalElements").asInt());
+      seen.add(found.get("items").get(0).get("id").asLong());
+    }
+
+    assertEquals(Arrays.asList(both, one, other), seen);
+  }
+
+  private long taggedPost(String token, String title, String... codes) throws Exception {
+    return listings.idOf(listings.create(token,
+        withTags(postBody(title, line(RAW, RAW_PRICE, HUNDRED, "G")), codes))
+        .andExpect(status().isCreated()));
+  }
+
+  private void prioritize(String admin, long postId, int priority) throws Exception {
+    listings.promote(admin, postId, promotionBody(priority, null)).andExpect(status().isOk());
   }
 }

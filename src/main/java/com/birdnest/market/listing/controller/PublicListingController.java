@@ -33,12 +33,14 @@ public class PublicListingController {
   }
 
   /**
-   * Lists the public posts. Without a sort, the newest post is first.
+   * Lists the public posts. Without a sort, the newest post is first. With two or more tags, the
+   * number of these tags on a post comes first, and without a sort then the title.
    *
    * @param query the search text, or none
    * @param productCode the product type to keep, or none for all types
    * @param provinceCodes the seller provinces to keep, or none for all
-   * @param sort the order, or none for newest first
+   * @param tagCodes the tags to keep, or none for all posts
+   * @param sort the order, or none for the default
    * @param page the page index, from 0
    * @param size the page size
    * @return the page of summaries
@@ -50,15 +52,16 @@ public class PublicListingController {
       @RequestParam(value = "productCode", required = false)
           @Size(max = ValidationLimits.KEY_MAX) String productCode,
       @RequestParam(value = "provinceCode", required = false) List<String> provinceCodes,
+      @RequestParam(value = "tagCode", required = false) List<String> tagCodes,
       @RequestParam(value = "sort", required = false) PostSort sort,
       @RequestParam(value = "page", required = false) Integer page,
       @RequestParam(value = "size", required = false) Integer size) {
     return publicListingService.list(
-        new PostFilter(query, productCode, provinceCodes, sort), page, size);
+        new PostFilter(query, productCode, provinceCodes, sort, tagCodes), page, size);
   }
 
   /**
-   * Returns one public post.
+   * Returns one post, also when it is switched off ({@code active} is false then).
    *
    * @param id the post ID in the path
    * @return the post

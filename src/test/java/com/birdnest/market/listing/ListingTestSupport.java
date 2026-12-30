@@ -15,7 +15,9 @@ import com.birdnest.market.location.service.LocationService;
 import com.birdnest.market.product.ProductTestSupport;
 import com.birdnest.market.product.dto.StockRequest;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.Arrays;
+import java.util.Locale;
 import java.util.UUID;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -31,6 +33,9 @@ public class ListingTestSupport {
   private static final String LISTINGS_PATH = "/api/seller/listings";
   private static final String LISTING_PATH = "/api/seller/listings/{id}";
   private static final String ACTIVE_PATH = "/api/seller/listings/{id}/active";
+  private static final String TAGS_PATH = "/api/admin/tags";
+  private static final String TAG_PATH = "/api/admin/tags/{code}";
+  private static final String PROMOTION_PATH = "/api/admin/listings/{id}/promotion";
   private static final String PRICE_PATH = "/api/seller/prices/{productCode}";
   private static final String STOCK_PATH = "/api/seller/stock/{productCode}";
   private static final String PROVINCE_HANOI = "01";
@@ -301,5 +306,128 @@ public class ListingTestSupport {
   public static String withImages(String body, String... links) {
     String list = links.length == 0 ? "" : "\"" + String.join("\",\"", links) + "\"";
     return body.substring(0, body.length() - 1) + ",\"images\":[" + list + "]}";
+  }
+
+  /**
+   * Adds a new tag through the admin API.
+   *
+   * @param admin the access token of an admin
+   * @param special true for a special tag
+   * @return the code of the tag
+   * @throws Exception when the request fails
+   */
+  public String newTag(String admin, boolean special) throws Exception {
+    String code = "T" + UUID.randomUUID().toString().replace("-", "").toUpperCase(Locale.ROOT);
+    mockMvc.perform(post(TAGS_PATH)
+            .header(HttpHeaders.AUTHORIZATION, support.bearer(admin))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"code\":\"" + code + "\",\"nameVi\":\"Ten\",\"nameEn\":\"Name\","
+                + "\"special\":" + special + "}"))
+        .andExpect(status().isCreated());
+    return code;
+  }
+
+  /**
+   * Switches a tag on or off through the admin API.
+   *
+   * @param admin the access token of an admin
+   * @param code the tag code
+   * @param active the new state
+   * @throws Exception when the request fails
+   */
+  public void switchTag(String admin, String code, boolean active) throws Exception {
+    mockMvc.perform(put(TAG_PATH, code)
+            .header(HttpHeaders.AUTHORIZATION, support.bearer(admin))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"nameVi\":\"Ten\",\"nameEn\":\"Name\",\"active\":" + active + "}"))
+        .andExpect(status().isOk());
+  }
+
+  /**
+   * Switches a tag on and sets its period through the admin API.
+   *
+   * @param admin the access token of an admin
+   * @param code the tag code
+   * @param startsAt the start of the period, or null
+   * @param endsAt the end of the period, or null
+   * @throws Exception when the request fails
+   */
+  public void setTagPeriod(String admin, String code, Instant startsAt, Instant endsAt)
+      throws Exception {
+    mockMvc.perform(put(TAG_PATH, code)
+            .header(HttpHeaders.AUTHORIZATION, support.bearer(admin))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"nameVi\":\"Ten\",\"nameEn\":\"Name\",\"active\":true,\"startsAt\":"
+                + jsonTime(startsAt) + ",\"endsAt\":" + jsonTime(endsAt) + "}"))
+        .andExpect(status().isOk());
+  }
+
+  /**
+   * Sets the promotion of a post through the admin API.
+   *
+   * @param admin the access token of an admin
+   * @param id the post ID
+   * @param body the request body, see {@link #promotionBody(int, Instant, String...)}
+   * @return the result of the request
+   * @throws Exception when the request fails
+   */
+  public ResultActions promote(String admin, long id, String body) throws Exception {
+    return mockMvc.perform(put(PROMOTION_PATH, id)
+        .header(HttpHeaders.AUTHORIZATION, support.bearer(admin))
+        .contentType(MediaType.APPLICATION_JSON)
+        .content(body));
+  }
+
+  /**
+   * Reads the promotion of a post through the admin API.
+   *
+   * @param admin the access token of an admin
+   * @param id the post ID
+   * @return the result of the request
+   * @throws Exception when the request fails
+   */
+  public ResultActions promotion(String admin, long id) throws Exception {
+    return mockMvc.perform(get(PROMOTION_PATH, id)
+        .header(HttpHeaders.AUTHORIZATION, support.bearer(admin)));
+  }
+
+  /**
+   * Builds a promotion body.
+   *
+   * @param priority the priority
+   * @param endsAt the end of the priority, or null
+   * @param specialTags the tag bodies, see {@link #specialTag(String, Instant)}
+   * @return the JSON body
+   */
+  public static String promotionBody(int priority, Instant endsAt, String... specialTags) {
+    return "{\"priority\":" + priority + ",\"priorityEndsAt\":" + jsonTime(endsAt)
+        + ",\"specialTags\":[" + String.join(",", specialTags) + "]}";
+  }
+
+  /**
+   * Builds one special tag item of a promotion body.
+   *
+   * @param code the tag code
+   * @param endsAt the end of the tag, or null
+   * @return the JSON body
+   */
+  public static String specialTag(String code, Instant endsAt) {
+    return "{\"code\":\"" + code + "\",\"endsAt\":" + jsonTime(endsAt) + "}";
+  }
+
+  /**
+   * Adds the tags field to a post body.
+   *
+   * @param body the post body, see {@link #postBody(String, String...)}
+   * @param codes the tag codes
+   * @return the JSON body
+   */
+  public static String withTags(String body, String... codes) {
+    String list = codes.length == 0 ? "" : "\"" + String.join("\",\"", codes) + "\"";
+    return body.substring(0, body.length() - 1) + ",\"tags\":[" + list + "]}";
+  }
+
+  private static String jsonTime(Instant time) {
+    return time == null ? "null" : "\"" + time + "\"";
   }
 }

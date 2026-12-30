@@ -9,6 +9,7 @@ public class PostFilter {
   private final String productCode;
   private final List<String> provinceCodes;
   private final PostSort sort;
+  private final List<String> tagCodes;
 
   /**
    * Creates the filter. Each value can be null, which means no condition.
@@ -16,10 +17,12 @@ public class PostFilter {
    * @param query the search text
    * @param productCode the product type to keep
    * @param provinceCodes the seller provinces to keep
-   * @param sort the order, null for newest first
+   * @param sort the order, null for the default order
+   * @param tagCodes the tags to keep
    */
   public PostFilter(String query, String productCode, List<String> provinceCodes,
-      PostSort sort) {
+      PostSort sort, List<String> tagCodes) {
+    this.tagCodes = tagCodes;
     this.query = query;
     this.productCode = productCode;
     this.provinceCodes = provinceCodes;
@@ -36,6 +39,10 @@ public class PostFilter {
 
   public List<String> getProvinceCodes() {
     return provinceCodes;
+  }
+
+  public List<String> getTagCodes() {
+    return tagCodes;
   }
 
   public PostSort getSort() {
