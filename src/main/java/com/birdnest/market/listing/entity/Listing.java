@@ -48,6 +48,16 @@ public class Listing {
   @OneToMany(mappedBy = "listing", cascade = CascadeType.ALL, orphanRemoval = true)
   private List<ListingLine> lines = new ArrayList<>();
 
+  @OneToMany(mappedBy = "listing", cascade = CascadeType.ALL, orphanRemoval = true)
+  @BatchSize(size = ValidationLimits.PAGE_SIZE_MAX)
+  private List<ListingTag> tags = new ArrayList<>();
+
+  @Column(name = "priority")
+  private int priority;
+
+  @Column(name = "priority_ends_at")
+  private Instant priorityEndsAt;
+
   @ElementCollection
   @CollectionTable(name = "listing_photo", joinColumns = @JoinColumn(name = "listing_id"))
   @OrderColumn(name = "position")
@@ -112,6 +122,36 @@ public class Listing {
 
   public List<ListingLine> getLines() {
     return lines;
+  }
+
+  public List<ListingTag> getTags() {
+    return tags;
+  }
+
+  public int getPriority() {
+    return priority;
+  }
+
+  public void setPriority(int priority) {
+    this.priority = priority;
+  }
+
+  public Instant getPriorityEndsAt() {
+    return priorityEndsAt;
+  }
+
+  public void setPriorityEndsAt(Instant priorityEndsAt) {
+    this.priorityEndsAt = priorityEndsAt;
+  }
+
+  /**
+   * Returns the priority that counts at a time: 0 when its end has passed.
+   *
+   * @param now the time
+   * @return the priority
+   */
+  public int priorityAt(Instant now) {
+    return priorityEndsAt == null || priorityEndsAt.isAfter(now) ? priority : 0;
   }
 
   public List<String> getPhotos() {

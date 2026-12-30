@@ -10,5 +10,8 @@ public enum PostSort {
   PRICE_ASC,
 
   /** Highest price per 100 g first. Out-of-stock posts come last. */
-  PRICE_DESC
+  PRICE_DESC,
+
+  /** Highest priority first, then newest. Out-of-stock posts come last. */
+  PRIORITY
 }

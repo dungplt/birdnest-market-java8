@@ -13,6 +13,9 @@ import com.birdnest.market.common.ErrorResponse;
 import com.birdnest.market.common.GlobalExceptionHandler;
 import com.birdnest.market.common.MutableClock;
 import com.birdnest.market.common.PostgresTestBase;
+import com.birdnest.market.listing.service.PromotionChangeService;
+import com.birdnest.market.listing.service.PromotionService;
+import com.birdnest.market.listing.service.TagService;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.time.Duration;
 import java.util.Collections;
@@ -62,15 +65,22 @@ class SecurityApiTest extends PostgresTestBase {
   private final MutableClock clock;
   private final AccountService accountService;
   private final GlobalExceptionHandler handler;
+  private final TagService tagService;
+  private final PromotionService promotionService;
+  private final PromotionChangeService changeService;
 
   @Autowired
   SecurityApiTest(MockMvc mockMvc, ApiTestSupport support, MutableClock clock,
-      AccountService accountService, GlobalExceptionHandler handler) {
+      AccountService accountService, GlobalExceptionHandler handler, TagService tagService,
+      PromotionService promotionService, PromotionChangeService changeService) {
+    this.changeService = changeService;
     this.mockMvc = mockMvc;
     this.support = support;
     this.clock = clock;
     this.accountService = accountService;
     this.handler = handler;
+    this.tagService = tagService;
+    this.promotionService = promotionService;
   }
 
   @BeforeEach
@@ -190,6 +200,21 @@ class SecurityApiTest extends PostgresTestBase {
     assertEquals(HttpStatus.FORBIDDEN, response.getStatusCode());
     assertEquals(CODE_AUTH_002, response.getBody().getCode());
     assertEquals(FORBIDDEN_MESSAGE, response.getBody().getMessage());
+  }
+
+  @Test
+  void tagAndPromotionServicesRefuseUserRole() {
+    SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+        "user", null, Collections.singletonList(new SimpleGrantedAuthority(ROLE_USER_AUTHORITY))));
+
+    assertThrows(AccessDeniedException.class, () -> tagService.listAll());
+    assertThrows(AccessDeniedException.class, () -> tagService.create(null, null));
+    assertThrows(AccessDeniedException.class, () -> tagService.update(null, null, null));
+    assertThrows(AccessDeniedException.class, () -> promotionService.get(null));
+    assertThrows(AccessDeniedException.class,
+        () -> promotionService.update(null, null, null));
+    assertThrows(AccessDeniedException.class,
+        () -> changeService.list(null, null, null, null));
   }
 
   @Test

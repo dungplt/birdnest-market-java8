@@ -152,6 +152,13 @@ class SqlInjectionApiTest extends PostgresTestBase {
   private static final String DELIVERY_ADDRESS_SQL =
       "SELECT delivery_address FROM customer_order WHERE id = ?";
 
+  private static final String TAGS_PATH = "/api/admin/tags";
+  private static final String TAG_PATH = "/api/admin/tags/{code}";
+  private static final String CODE_TAG_001 = "TAG-001";
+  private static final String COUNT_TAGS_SQL = "SELECT count(*) FROM tag";
+  private static final String TAG_NAMES_SQL =
+      "SELECT name_vi || '|' || name_en FROM tag WHERE code = ?";
+
   private final MockMvc mockMvc;
   private final ApiTestSupport support;
   private final ObjectMapper objectMapper;
@@ -904,6 +911,160 @@ class SqlInjectionApiTest extends PostgresTestBase {
    */
   private static String bodyWith(String name, String value) {
     return "{\"" + name + "\":\"" + value + "\"}";
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+    PAYLOAD_OR_QUOTED,
+    PAYLOAD_OR_COMMENT,
+    PAYLOAD_DOUBLE_QUOTE,
+    PAYLOAD_ADMIN_COMMENT,
+  })
+  void tagCodeInPathWithSqlInjectionIsNotFound(String payload) throws Exception {
+    String admin = support.createAdmin().get(FIELD_ACCESS_TOKEN).asText();
+    ObjectNode body = objectMapper.createObjectNode()
+        .put("nameVi", "Name")
+        .put("nameEn", "Name")
+        .put("active", false);
+    putPathAs(TAG_PATH, payload, admin, body)
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath(JSON_CODE).value(CODE_TAG_001));
+    assertTablesIntact();
+  }
+
+  @Test
+  void tagCodeInPathWithSemicolonIsRejectedByFirewall() throws Exception {
+    String admin = support.createAdmin().get(FIELD_ACCESS_TOKEN).asText();
+    assertThrows(RequestRejectedException.class,
+        () -> putPathAs(TAG_PATH, PAYLOAD_DROP_TABLE, admin, objectMapper.createObjectNode()));
+    assertTablesIntact();
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+    PAYLOAD_OR_QUOTED,
+    PAYLOAD_OR_COMMENT,
+    PAYLOAD_DROP_TABLE,
+    PAYLOAD_DOUBLE_QUOTE,
+    PAYLOAD_ADMIN_COMMENT,
+  })
+  void tagCodeInBodyWithSqlInjectionIsRejected(String payload) throws Exception {
+    String admin = support.createAdmin().get(FIELD_ACCESS_TOKEN).asText();
+    long before = count(COUNT_TAGS_SQL);
+    postJsonAs(TAGS_PATH, admin, tagBody(payload, "Name", "Name"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath(JSON_CODE).value(CODE_COM_001));
+    assertEquals(before, count(COUNT_TAGS_SQL));
+    assertTablesIntact();
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+    PAYLOAD_OR_QUOTED,
+    PAYLOAD_OR_COMMENT,
+    PAYLOAD_DROP_TABLE,
+    PAYLOAD_DOUBLE_QUOTE,
+    PAYLOAD_ADMIN_COMMENT,
+  })
+  void tagNamesStoreSqlInjectionAsPlainData(String payload) throws Exception {
+    String admin = support.createAdmin().get(FIELD_ACCESS_TOKEN).asText();
+    String code = "INJ_" + support.nextPhone();
+    postJsonAs(TAGS_PATH, admin, tagBody(code, payload, payload))
+        .andExpect(status().isCreated());
+    assertEquals(payload + "|" + payload,
+        jdbcTemplate.queryForObject(TAG_NAMES_SQL, String.class, code));
+
+    ObjectNode update = objectMapper.createObjectNode()
+        .put("nameVi", "x" + payload)
+        .put("nameEn", "y" + payload)
+        .put("active", false);
+    putPathAs(TAG_PATH, code, admin, update).andExpect(status().isOk());
+    assertEquals("x" + payload + "|y" + payload,
+        jdbcTemplate.queryForObject(TAG_NAMES_SQL, String.class, code));
+    assertTablesIntact();
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+    PAYLOAD_OR_QUOTED,
+    PAYLOAD_OR_COMMENT,
+    PAYLOAD_DROP_TABLE,
+  })
+  void listTagCodeWithSqlInjectionIsUnknownTag(String payload) throws Exception {
+    mockMvc.perform(get(LIST_PATH).param("tagCode", payload))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath(JSON_CODE).value(CODE_TAG_001));
+    assertTablesIntact();
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+    PAYLOAD_OR_QUOTED,
+    PAYLOAD_OR_COMMENT,
+    PAYLOAD_DROP_TABLE,
+  })
+  void listingTagWithSqlInjectionIsUnknownTag(String payload) throws Exception {
+    String token = listings.sellerWithLocation();
+    ObjectNode body = postBody(TEST_TITLE, TEST_DESCRIPTION, RAW_NEST);
+    body.putArray("tags").add(payload);
+
+    listings.create(token, body.toString())
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath(JSON_CODE).value(CODE_TAG_001));
+    assertTablesIntact();
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+    PAYLOAD_OR_QUOTED,
+    PAYLOAD_OR_COMMENT,
+    PAYLOAD_DROP_TABLE,
+  })
+  void specialTagCodeWithSqlInjectionIsUnknownTag(String payload) throws Exception {
+    String token = listings.sellerWithLocation();
+    long postId = listings.idOf(listings.create(token,
+        postBody(TEST_TITLE, TEST_DESCRIPTION, RAW_NEST).toString()));
+
+    listings.promote(products.adminToken(), postId,
+            ListingTestSupport.promotionBody(0, null, ListingTestSupport.specialTag(payload, null)))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath(JSON_CODE).value(CODE_TAG_001));
+    assertTablesIntact();
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+    PAYLOAD_OR_QUOTED,
+    PAYLOAD_OR_COMMENT,
+    PAYLOAD_DROP_TABLE,
+  })
+  void secondListTagCodeWithSqlInjectionIsUnknownTag(String payload) throws Exception {
+    mockMvc.perform(get(LIST_PATH).param("tagCode", "GIFT", payload))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath(JSON_CODE).value(CODE_TAG_001));
+    assertTablesIntact();
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+    PAYLOAD_OR_QUOTED,
+    PAYLOAD_OR_COMMENT,
+    PAYLOAD_DROP_TABLE,
+  })
+  void changeListTagCodeWithSqlInjectionIsUnknownTag(String payload) throws Exception {
+    mockMvc.perform(get("/api/admin/promotion-changes").param("tagCode", payload)
+            .header(HttpHeaders.AUTHORIZATION, support.bearer(products.adminToken())))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath(JSON_CODE).value(CODE_TAG_001));
+    assertTablesIntact();
+  }
+
+  private ObjectNode tagBody(String code, String nameVi, String nameEn) {
+    return objectMapper.createObjectNode()
+        .put("code", code)
+        .put("nameVi", nameVi)
+        .put("nameEn", nameEn)
+        .put("special", false);
   }
 
   private void assertTablesIntact() {

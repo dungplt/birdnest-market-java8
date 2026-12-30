@@ -46,7 +46,7 @@ class PublicListingServiceImplTest extends PostgresTestBase {
   private static final int MANY_CODES = 70_000;
   private static final String PROVINCE_HANOI = "01";
   private static final long MISSING_ID = Long.MAX_VALUE;
-  private static final PostFilter ALL = new PostFilter(null, null, null, null);
+  private static final PostFilter ALL = new PostFilter(null, null, null, null, null);
 
   private final PublicListingService publicListings;
   private final SellerListingService sellerListings;
@@ -103,7 +103,7 @@ class PublicListingServiceImplTest extends PostgresTestBase {
 
   @Test
   void listUnknownProvinceIsRejected() {
-    PostFilter filter = new PostFilter(null, null, Collections.singletonList("999"), null);
+    PostFilter filter = new PostFilter(null, null, Collections.singletonList("999"), null, null);
 
     BusinessException ex = assertThrows(BusinessException.class,
         () -> publicListings.list(filter, null, null));
@@ -115,7 +115,7 @@ class PublicListingServiceImplTest extends PostgresTestBase {
   void listRepeatedProvinceCountsOnce() {
     // PostgreSQL refuses a query with this many parameters, so each copy must not be one.
     PostFilter filter = new PostFilter(null, null,
-        Collections.nCopies(MANY_CODES, PROVINCE_HANOI), null);
+        Collections.nCopies(MANY_CODES, PROVINCE_HANOI), null, null);
 
     assertDoesNotThrow(() -> publicListings.list(filter, null, null));
   }

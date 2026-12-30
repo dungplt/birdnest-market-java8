@@ -3,9 +3,14 @@ package com.birdnest.market.listing.controller;
 import static com.birdnest.market.listing.ListingTestSupport.line;
 import static com.birdnest.market.listing.ListingTestSupport.photoLink;
 import static com.birdnest.market.listing.ListingTestSupport.postBody;
+import static com.birdnest.market.listing.ListingTestSupport.promotionBody;
+import static com.birdnest.market.listing.ListingTestSupport.specialTag;
 import static com.birdnest.market.listing.ListingTestSupport.withImages;
+import static com.birdnest.market.listing.ListingTestSupport.withTags;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.hasSize;
+import static org.junit.jupiter.api.Assertions.assertTimeout;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -17,6 +22,8 @@ import com.birdnest.market.common.ValidationLimits;
 import com.birdnest.market.listing.ListingTestSupport;
 import com.birdnest.market.listing.config.CloudinaryProperties;
 import com.birdnest.market.product.ProductTestSupport;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.Collections;
 import org.junit.jupiter.api.Test;
@@ -45,6 +52,11 @@ class SellerListingApiTest extends PostgresTestBase {
   private static final int MANY = 1000;
   /** The rules on the photo list as a whole: its length, and no repeated item. */
   private static final int LIST_RULES = 2;
+
+  private static final String TAG_CODES = "$.tags[*].code";
+  private static final int VERY_MANY = 100_000;
+  private static final int PRIORITY = 7;
+  private static final Duration FAST = Duration.ofSeconds(5);
 
   private final MockMvc mockMvc;
   private final ListingTestSupport listings;
@@ -509,5 +521,268 @@ class SellerListingApiTest extends PostgresTestBase {
   private static void assertInvalid(ResultActions result) throws Exception {
     result.andExpect(status().isBadRequest())
         .andExpect(jsonPath("$.code").value("COM-001"));
+  }
+
+  @Test
+  void createWithTags() throws Exception {
+    String token = stockedWithBothTypes();
+
+    listings.create(token, withTags(photoPost(), "WHOLESALE", "GIFT"))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath(TAG_CODES, containsInAnyOrder("GIFT", "WHOLESALE")))
+        .andExpect(jsonPath("$.tags[?(@.code=='GIFT')].nameEn", contains("Gift")))
+        .andExpect(jsonPath("$.tags[?(@.code=='GIFT')].special", contains(false)));
+  }
+
+  @Test
+  void updateReplacesCommonTags() throws Exception {
+    String token = stockedWithBothTypes();
+    long id = listings.idOf(listings.create(token, withTags(photoPost(), "GIFT")));
+
+    listings.update(token, id, withTags(photoPost(), "WHOLESALE"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath(TAG_CODES, contains("WHOLESALE")));
+    listings.listOwn(token)
+        .andExpect(jsonPath("$.items[0].tags[*].code", contains("WHOLESALE")));
+  }
+
+  @Test
+  void updateWithoutTagsKeepsTags() throws Exception {
+    String token = stockedWithBothTypes();
+    long id = listings.idOf(listings.create(token, withTags(photoPost(), "GIFT")));
+
+    listings.update(token, id, photoPost())
+        .andExpect(status().isOk())
+        .andExpect(jsonPath(TAG_CODES, contains("GIFT")));
+  }
+
+  @Test
+  void emptyTagsRemoveCommonTags() throws Exception {
+    String token = stockedWithBothTypes();
+    long id = listings.idOf(listings.create(token, withTags(photoPost(), "GIFT")));
+
+    listings.update(token, id, withTags(photoPost()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.tags", hasSize(0)));
+    listings.listOwn(token).andExpect(jsonPath("$.items[0].tags", hasSize(0)));
+  }
+
+  @Test
+  void updateWithSameTagWorks() throws Exception {
+    String token = stockedWithBothTypes();
+    long id = listings.idOf(listings.create(token, withTags(photoPost(), "GIFT")));
+
+    listings.update(token, id, withTags(photoPost(), "GIFT", "WHOLESALE"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath(TAG_CODES, containsInAnyOrder("GIFT", "WHOLESALE")));
+  }
+
+  @Test
+  void specialTagIsRefused() throws Exception {
+    String token = stockedWithBothTypes();
+
+    listings.create(token, withTags(photoPost(), "GIFT", "FEATURED"))
+        .andExpect(status().isForbidden())
+        .andExpect(jsonPath("$.code").value("TAG-002"));
+    listings.listOwn(token).andExpect(jsonPath("$.items", hasSize(0)));
+  }
+
+  @Test
+  void unknownTagIsNotFound() throws Exception {
+    String token = stockedWithBothTypes();
+    long id = listings.idOf(listings.create(token, withTags(photoPost(), "GIFT")));
+
+    assertTagNotFound(listings.create(token, withTags(photoPost(), "NOPE")));
+    assertTagNotFound(listings.update(token, id, withTags(photoPost(), "gift")));
+    listings.listOwn(token)
+        .andExpect(jsonPath("$.items", hasSize(1)))
+        .andExpect(jsonPath("$.items[0].tags[*].code", contains("GIFT")));
+  }
+
+  @Test
+  void switchedOffTagIsNotFound() throws Exception {
+    String token = stockedWithBothTypes();
+    String admin = products.adminToken();
+    String code = listings.newTag(admin, false);
+    listings.switchTag(admin, code, false);
+
+    assertTagNotFound(listings.create(token, withTags(photoPost(), code)));
+  }
+
+  @Test
+  void tooManyTagsAreRejected() throws Exception {
+    String token = stockedWithBothTypes();
+
+    assertInvalid(listings.create(token,
+        withTags(photoPost(), "A", "B", "C", "D")));
+  }
+
+  @Test
+  void threeTagsAreAccepted() throws Exception {
+    String token = stockedWithBothTypes();
+    String code = listings.newTag(products.adminToken(), false);
+
+    listings.create(token, withTags(photoPost(), "GIFT", "WHOLESALE", code))
+        .andExpect(status().isCreated())
+        .andExpect(jsonPath(TAG_CODES, containsInAnyOrder("GIFT", "WHOLESALE", code)));
+  }
+
+  @Test
+  void repeatedTagIsRejected() throws Exception {
+    String token = stockedWithBothTypes();
+
+    assertInvalid(listings.create(token, withTags(photoPost(), "GIFT", "GIFT")));
+  }
+
+  @Test
+  void nullTagIsNotFound() throws Exception {
+    String token = stockedWithBothTypes();
+    String body = photoPost();
+
+    assertTagNotFound(listings.create(token,
+        body.substring(0, body.length() - 1) + ",\"tags\":[null]}"));
+  }
+
+  @Test
+  void tagWithNulCharacterIsNotFound() throws Exception {
+    String token = stockedWithBothTypes();
+
+    assertTagNotFound(listings.create(token, withTags(photoPost(), "GIFT\\u0000")));
+  }
+
+  @Test
+  void veryLongTagListIsRejectedFast() throws Exception {
+    String token = stockedWithBothTypes();
+    String body = photoPost();
+    String nulls = String.join(",", Collections.nCopies(VERY_MANY, "null"));
+
+    assertTimeout(FAST, () -> {
+      assertInvalid(listings.create(token,
+          body.substring(0, body.length() - 1) + ",\"tags\":[" + nulls + "]}"));
+    });
+  }
+
+  @Test
+  void updateKeepsSpecialTagsAndPriority() throws Exception {
+    String token = stockedWithBothTypes();
+    String admin = products.adminToken();
+    long id = listings.idOf(listings.create(token, withTags(photoPost(), "GIFT")));
+    listings.promote(admin, id, promotionBody(PRIORITY, null, specialTag("FEATURED", null)))
+        .andExpect(status().isOk());
+    String body = withTags(photoPost(), "WHOLESALE");
+
+    listings.update(token, id, body)
+        .andExpect(status().isOk())
+        .andExpect(jsonPath(TAG_CODES, contains("FEATURED", "WHOLESALE")));
+    listings.promotion(admin, id)
+        .andExpect(jsonPath("$.priority").value(PRIORITY))
+        .andExpect(jsonPath("$.specialTags[*].code", contains("FEATURED")));
+  }
+
+  @Test
+  void updateKeepsSwitchedOffTags() throws Exception {
+    String token = stockedWithBothTypes();
+    String admin = products.adminToken();
+    String code = listings.newTag(admin, false);
+    long id = listings.idOf(listings.create(token, withTags(photoPost(), code)));
+    listings.switchTag(admin, code, false);
+
+    listings.update(token, id, withTags(photoPost(), "GIFT"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath(TAG_CODES, contains("GIFT")));
+    listings.switchTag(admin, code, true);
+    listings.listOwn(token)
+        .andExpect(jsonPath("$.items[0].tags[*].code", containsInAnyOrder("GIFT", code)));
+  }
+
+  @Test
+  void ownListShowsTags() throws Exception {
+    String token = stockedWithBothTypes();
+    listings.create(token, withTags(photoPost(), "GIFT")).andExpect(status().isCreated());
+    listings.create(token, photoPost()).andExpect(status().isCreated());
+
+    listings.listOwn(token)
+        .andExpect(jsonPath("$.items[0].tags", hasSize(0)))
+        .andExpect(jsonPath("$.items[1].tags[*].code", contains("GIFT")));
+  }
+
+  @Test
+  void priorityIsRefused() throws Exception {
+    assertPromotionRefused("\"priority\":99");
+    assertPromotionRefused("\"priority\":0");
+  }
+
+  @Test
+  void priorityEndIsRefused() throws Exception {
+    assertPromotionRefused("\"priorityEndsAt\":\"2027-01-31T17:00:00Z\"");
+  }
+
+  @Test
+  void specialTagsFieldIsRefused() throws Exception {
+    assertPromotionRefused("\"specialTags\":[{\"code\":\"FEATURED\"}]");
+    assertPromotionRefused("\"specialTags\":[]");
+  }
+
+  @Test
+  void nullPriorityIsAccepted() throws Exception {
+    String token = stockedWithBothTypes();
+    String body = withField(photoPost(),
+        "\"priority\":null,\"priorityEndsAt\":null,\"specialTags\":null");
+
+    long id = listings.idOf(listings.create(token, body).andExpect(status().isCreated()));
+    listings.update(token, id, body).andExpect(status().isOk());
+  }
+
+  @Test
+  void tagOutsidePeriodIsNotFound() throws Exception {
+    String token = stockedWithBothTypes();
+    String admin = products.adminToken();
+    String code = listings.newTag(admin, false);
+    listings.setTagPeriod(admin, code, Instant.now().plus(Duration.ofDays(1)), null);
+
+    assertTagNotFound(listings.create(token, withTags(photoPost(), code)));
+  }
+
+  @Test
+  void updateKeepsTagOutsidePeriod() throws Exception {
+    String token = stockedWithBothTypes();
+    String admin = products.adminToken();
+    String code = listings.newTag(admin, false);
+    long id = listings.idOf(listings.create(token, withTags(photoPost(), code)));
+    listings.setTagPeriod(admin, code, Instant.now().plus(Duration.ofDays(1)), null);
+
+    listings.update(token, id, withTags(photoPost()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.tags", hasSize(0)));
+    listings.setTagPeriod(admin, code, null, null);
+    listings.listOwn(token)
+        .andExpect(jsonPath("$.items[0].tags[*].code", contains(code)));
+  }
+
+  /** Create and edit give LST-008 and change nothing. */
+  private void assertPromotionRefused(String field) throws Exception {
+    String token = stockedWithBothTypes();
+    long id = listings.idOf(listings.create(token, photoPost()));
+    String body = withField(postBody("Changed", line(RAW, RAW_MIN_PRICE, "100", "G")), field);
+
+    for (ResultActions result : Arrays.asList(listings.create(token, body),
+        listings.update(token, id, body))) {
+      result.andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("LST-008"));
+    }
+    listings.listOwn(token)
+        .andExpect(jsonPath("$.items", hasSize(1)))
+        .andExpect(jsonPath("$.items[0].title").value("Photos"));
+    // The rules of the body come first.
+    assertInvalid(listings.create(token, withField(postBody("", line(RAW, RAW_MIN_PRICE, "100",
+        "G")), field)));
+  }
+
+  private static String withField(String body, String field) {
+    return body.substring(0, body.length() - 1) + "," + field + "}";
+  }
+
+  private static void assertTagNotFound(ResultActions result) throws Exception {
+    result.andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.code").value("TAG-001"));
   }
 }

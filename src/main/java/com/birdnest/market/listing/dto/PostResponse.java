@@ -2,6 +2,7 @@ package com.birdnest.market.listing.dto;
 
 import com.birdnest.market.listing.entity.Listing;
 import com.birdnest.market.listing.entity.ListingLine;
+import com.birdnest.market.listing.entity.Tag;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -20,6 +21,7 @@ public class PostResponse {
   private final SellerResponse seller;
   private final Instant createdAt;
   private final Instant updatedAt;
+  private final List<TagResponse> tags;
 
   /**
    * Creates the response.
@@ -27,8 +29,11 @@ public class PostResponse {
    * @param listing the post
    * @param seller the seller block
    * @param lines the lines, sorted by product type
+   * @param tags the tags that count now
    */
-  private PostResponse(Listing listing, SellerResponse seller, List<LineResponse> lines) {
+  private PostResponse(Listing listing, SellerResponse seller, List<LineResponse> lines,
+      List<TagResponse> tags) {
+    this.tags = tags;
     this.id = listing.getId();
     this.title = listing.getTitle();
     this.description = listing.getDescription();
@@ -46,14 +51,18 @@ public class PostResponse {
    *
    * @param listing the post, with its lines, inside its transaction
    * @param seller the seller block
+   * @param now the time of the request, for the tags that count
+   * @param tagOrder the order of the tags
    * @return the response
    */
-  public static PostResponse from(Listing listing, SellerResponse seller) {
+  public static PostResponse from(Listing listing, SellerResponse seller, Instant now,
+      Comparator<Tag> tagOrder) {
     List<LineResponse> lines = listing.getLines().stream()
         .sorted(Comparator.comparing(ListingLine::getProductCode))
         .map(LineResponse::from)
         .collect(Collectors.toList());
-    return new PostResponse(listing, seller, lines);
+    return new PostResponse(listing, seller, lines,
+        TagResponse.countingOn(listing, now, tagOrder));
   }
 
   public long getId() {
@@ -86,6 +95,10 @@ public class PostResponse {
 
   public Instant getCreatedAt() {
     return createdAt;
+  }
+
+  public List<TagResponse> getTags() {
+    return tags;
   }
 
   public Instant getUpdatedAt() {

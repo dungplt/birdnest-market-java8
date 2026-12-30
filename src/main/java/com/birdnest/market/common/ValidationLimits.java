@@ -75,5 +75,23 @@ public final class ValidationLimits {
   /** Maximum number of photos of one post. */
   public static final int LISTING_PHOTOS_MAX = 5;
 
+  /** Maximum length of a tag code. */
+  public static final int TAG_CODE_MAX = 50;
+
+  /** Maximum length of a tag name. */
+  public static final int TAG_NAME_MAX = 50;
+
+  /** Maximum number of tags in a post request. */
+  public static final int LISTING_TAGS_MAX = 3;
+
+  /** Maximum number of special tags of one post. */
+  public static final int SPECIAL_TAGS_MAX = 10;
+
+  /** Maximum priority of a post. */
+  public static final int PRIORITY_MAX = 100;
+
+  /** Maximum days from now to the end of a priority, or to a date of a tag or of a tag row. */
+  public static final int PROMOTION_DAYS_MAX = 3650;
+
   private ValidationLimits() {}
 }

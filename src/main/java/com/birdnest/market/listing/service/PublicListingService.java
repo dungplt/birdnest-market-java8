@@ -18,17 +18,19 @@ public interface PublicListingService {
    * @param size the page size, or null for the default
    * @return the page of summaries
    * @throws com.birdnest.market.common.BusinessException COM-001 when the page or size is not
-   *     valid, PRD-001 when the product code is unknown, or LOC-001 when a province code is
-   *     unknown
+   *     valid, PRD-001 when the product code is unknown, LOC-001 when a province code is
+   *     unknown, or TAG-001 when a tag code is unknown
    */
   PageResponse<SummaryResponse> list(PostFilter filter, Integer page, Integer size);
 
   /**
-   * Returns one public post.
+   * Returns one post. A post that is switched off is returned too, with {@code active} false:
+   * product information must stay available after the sale ends.
    *
    * @param listingId the post ID
    * @return the post
-   * @throws com.birdnest.market.common.BusinessException LST-001 when the post is not public
+   * @throws com.birdnest.market.common.BusinessException LST-001 when no post has this
+   *     ID, or its seller is locked or cannot sell
    */
   PostResponse detail(Long listingId);
 
@@ -37,13 +39,13 @@ public interface PublicListingService {
    *
    * @param sellerId the seller ID
    * @param productCode the product type to keep, or null for all types
-   * @param sort the order, or null for newest first
+   * @param sort the order, or null for newest first. PRIORITY is refused
    * @param page the page index, or null for 0
    * @param size the page size, or null for the default
    * @return the store
    * @throws com.birdnest.market.common.BusinessException COM-001 when the page or size is not
-   *     valid, PRD-001 when the product code is unknown, or LST-005 when the seller is not a
-   *     public seller
+   *     valid or the sort is PRIORITY, PRD-001 when the product code is unknown, or LST-005 when
+   *     the seller is not a public seller
    */
   StoreResponse store(Long sellerId, String productCode, PostSort sort, Integer page,
       Integer size);

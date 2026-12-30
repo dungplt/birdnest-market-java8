@@ -59,6 +59,24 @@ class ErrorCodeTest {
   }
 
   @Test
+  void tagCodesHaveTheCodeAndStatusOfTheApi() {
+    assertEquals("TAG-001", ErrorCode.TAG_NOT_FOUND.getCode());
+    assertEquals(HttpStatus.NOT_FOUND, ErrorCode.TAG_NOT_FOUND.getStatus());
+    assertEquals("TAG-002", ErrorCode.TAG_ADMIN_ONLY.getCode());
+    assertEquals(HttpStatus.FORBIDDEN, ErrorCode.TAG_ADMIN_ONLY.getStatus());
+    assertEquals("TAG-003", ErrorCode.TAG_EXISTS.getCode());
+    assertEquals(HttpStatus.CONFLICT, ErrorCode.TAG_EXISTS.getStatus());
+    assertEquals("TAG-004", ErrorCode.TAG_NOT_SPECIAL.getCode());
+    assertEquals(HttpStatus.BAD_REQUEST, ErrorCode.TAG_NOT_SPECIAL.getStatus());
+  }
+
+  @Test
+  void sellerPromotionIsForbidden() {
+    assertEquals("LST-008", ErrorCode.PROMOTION_ADMIN_ONLY.getCode());
+    assertEquals(HttpStatus.FORBIDDEN, ErrorCode.PROMOTION_ADMIN_ONLY.getStatus());
+  }
+
+  @Test
   void messagesAreNotBlank() {
     for (ErrorCode error : ErrorCode.values()) {
       assertTrue(error.getMessage() != null && !error.getMessage().trim().isEmpty(),
